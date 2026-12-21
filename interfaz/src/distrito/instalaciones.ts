@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { Camiones, ESCALA_EQUIPOS } from './camiones'
 import lugares from './lugares.json'
 import { caja, correaAerea, EQUIPOS_MOVILES, fundir, MAT, nave } from './piezas'
-import { construirPlanta, PLANTAS } from './plantas'
+import { ALREDEDORES, construirPlanta, PLANTAS } from './plantas'
 import { aEscena, cota, type Relieve, yDe, yEn } from './relieve'
 
 export interface AnclaEquipo {
@@ -28,17 +28,16 @@ type LonLat = [number, number]
 
 /** Los lugares salen de la foto satelital. */
 interface DefInstalacion {
-  tipo: 'chancador' | 'correa' | 'laguna' | 'piscina' | 'camino' | 'puesto'
+  /** Los caminos de los camiones los usa scripts/relieve.py, que los talla en el terreno y los deja en relieve.json. */
+  tipo: 'chancador' | 'correa' | 'laguna' | 'camino' | 'puesto'
   sector: string
   lat?: number
   lon?: number
   /** Hacia dónde mira el eje largo, en grados desde el este hacia el norte. */
   rumbo?: number
-  /** El trazado de una correa o un camino, o el borde de una laguna. */
+  /** El trazado de una correa, o el borde de una laguna. */
   puntos?: LonLat[]
   codigo?: string
-  /** Cuántos camiones recorren un camino. */
-  camiones?: number
 }
 
 /** Un chancador primario: el muro donde retroceden los camiones, el edificio, la grúa y la salida de la correa. */
@@ -115,7 +114,7 @@ export function construirInstalaciones(r: Relieve, equipos: { codigo: string; se
     if (codigo && sector) anclas.push({ codigo, sector, x, y, z })
   }
 
-  for (const p of Object.values(PLANTAS)) {
+  for (const p of [...Object.values(PLANTAS), ALREDEDORES]) {
     const lista = construirPlanta(r, p)
     fijo.add(lista.grupo)
     for (const v of lista.luces) luces.push(v)
@@ -131,9 +130,9 @@ export function construirInstalaciones(r: Relieve, equipos: { codigo: string; se
       const [lon, lat] = d.puntos[Math.floor((d.puntos.length - 1) / 2)]
       const { x, z } = aEscena(r, lon, lat)
       poner(d.codigo, x, yEn(r, x, z) + 34, z)
-    } else if ((d.tipo === 'laguna' || d.tipo === 'piscina') && d.puntos) {
+    } else if (d.tipo === 'laguna' && d.puntos) {
       // el agua va aparte: es transparente y no se funde con lo demás
-      grupo.add(laguna(r, d.puntos, d.tipo === 'laguna' ? MAT.agua : MAT.solucion))
+      grupo.add(laguna(r, d.puntos, MAT.agua))
     } else if (d.lat !== undefined && d.lon !== undefined) {
       const { x, z } = aEscena(r, d.lon, d.lat)
       const y = yEn(r, x, z)
@@ -180,8 +179,7 @@ export function construirInstalaciones(r: Relieve, equipos: { codigo: string; se
   lejos.visible = false
   grupo.add(puntos, lejos)
 
-  const caminos = defs.flatMap((d) => (d.tipo === 'camino' && d.puntos ? [{ puntos: d.puntos, camiones: d.camiones ?? 0 }] : []))
-  const camiones = new Camiones(r, caminos, brillo)
+  const camiones = new Camiones(r, r.caminos ?? [], brillo)
   return {
     grupo,
     anclas,

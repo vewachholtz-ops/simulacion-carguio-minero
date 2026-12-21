@@ -3,9 +3,9 @@
 import { describe, expect, it } from 'vitest'
 import { CORTE, DISTRITO, estadoDe, generarDistrito } from './demo'
 import lugares from './lugares.json'
-import { PLANTAS } from './plantas'
-import { ALTO_BANCO, tallarRajos } from './rajos'
-import { aEscena, bilineal, cota, type Relieve } from './relieve'
+import { ALREDEDORES, PLANTAS } from './plantas'
+import { tallarRajos } from './rajos'
+import { aEscena, bilineal, cota, FINURA_GRILLA, type Relieve } from './relieve'
 import { SECTORES } from './sectores'
 
 describe('datos DEMO del distrito', () => {
@@ -96,28 +96,47 @@ describe('ubicaciones', () => {
   })
 })
 
-describe('rajos tallados', () => {
+describe('rajos', () => {
   // un rajo de juguete: un cono de 400 m de hondo y 1 km de radio en un llano a 3.000 m, en una grilla de 50 m
   const n = 81
   const lado = 4000
-  const alturas = new Float32Array(n * n)
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const d = Math.hypot(-lado / 2 + i * 50, -lado / 2 + j * 50)
-      alturas[j * n + i] = 3000 - Math.max(0, 400 * (1 - d / 1000))
-    }
+  const cono = (x: number, z: number) => 3000 - Math.max(0, 400 * (1 - Math.hypot(x, z) / 1000))
+  const alturas = Float32Array.from({ length: n * n }, (_, k) => cono(-lado / 2 + (k % n) * 50, -lado / 2 + Math.floor(k / n) * 50))
   const centro = { lat: -24, lon: -69 }
-  const r: Relieve = { centro, ladoX: lado, ladoZ: lado, nx: n, nz: n, cotaMin: 2550, cotaMax: 3000, exageracion: 1.5, alturas }
+  const [desde, hasta] = [15, 65]
+  const m = (hasta - desde) * FINURA_GRILLA + 1
+  const enGrilla = (i: number) => -lado / 2 + (desde + i / FINURA_GRILLA) * 50
+  const r: Relieve = {
+    centro,
+    ladoX: lado,
+    ladoZ: lado,
+    nx: n,
+    nz: n,
+    cotaMin: 2550,
+    cotaMax: 3000,
+    exageracion: 1.5,
+    alturas,
+    rajos: [
+      {
+        nombre: 'Rajo de prueba',
+        columnas: [desde, hasta],
+        filas: [desde, hasta],
+        alturas: Float32Array.from({ length: m * m }, (_, k) => cono(enGrilla(k % m), enGrilla(Math.floor(k / m)))),
+      },
+    ],
+    // un camino recto que entra por el este y baja más suave que la pared
+    caminos: [{ sector: 'x', camiones: 1, puntos: Array.from({ length: 60 }, (_, i) => [1050 - i * 12, 0, 2990 - i * 2]) }],
+  }
   const aGrados = (x: number, z: number): [number, number] => [
     centro.lon + x / (111_320 * Math.cos((centro.lat * Math.PI) / 180)),
     centro.lat - z / 110_574,
   ]
   const poligono = Array.from({ length: 24 }, (_, k) => aGrados(Math.cos((k / 24) * Math.PI * 2) * 1050, Math.sin((k / 24) * Math.PI * 2) * 1050))
-  const [rajo] = tallarRajos(r, [{ nombre: 'Rajo de prueba', poligono }])
+  const [rajo] = tallarRajos(r, [{ nombre: 'Rajo de prueba', poligono }, { nombre: 'Uno sin grilla', poligono }])
   const t = rajo.talla
 
   it('calza con el terreno grueso en todo su borde', () => {
-    const fina = 6
+    const fina = (t.nx - 1) / (t.i1 - t.i0)
     for (let b = 0; b < t.nz; b++)
       for (let a = 0; a < t.nx; a++) {
         if (a > 0 && b > 0 && a < t.nx - 1 && b < t.nz - 1) continue
@@ -128,18 +147,16 @@ describe('rajos tallados', () => {
     expect(cota(r, 0, 0)).toBeCloseTo(t.alturas[Math.floor(t.nz / 2) * t.nx + Math.floor(t.nx / 2)], 0)
   })
 
-  it('talla bancos de 15 m en las paredes', () => {
-    let pared = 0
-    let enBerma = 0
-    for (let k = 0; k < t.nx * t.nz; k++) {
-      if (rajo.banco[k * 2] < 0.99) continue
-      pared++
-      const resto = (((t.alturas[k] - rajo.fondo) % ALTO_BANCO) + ALTO_BANCO) % ALTO_BANCO
-      if (resto < 0.5 || resto > ALTO_BANCO - 0.5) enBerma++
-    }
-    expect(pared).toBeGreaterThan(1000)
-    // la mayor parte de la pared queda en las bermas, a una cota exacta de banco
-    expect(enBerma / pared).toBeGreaterThan(0.5)
+  it('marca bancos en las paredes, y no en el llano ni en el camino', () => {
+    const en = (x: number, z: number) => rajo.banco[(Math.round((z - t.z0) / t.dz) * t.nx + Math.round((x - t.x0) / t.dx)) * 2]
+    expect(en(-600, 0)).toBeGreaterThan(0.95)
+    expect(en(0, 600)).toBeGreaterThan(0.95)
+    expect(en(-1200, 0)).toBe(0)
+    expect(en(700, 0)).toBeLessThan(0.05)
+  })
+
+  it('el suelo del camino es la cota del camino', () => {
+    for (const [x, z, c] of r.caminos![0].puntos) expect(Math.abs(cota(r, x, z) - c)).toBeLessThan(1)
   })
 })
 
@@ -166,6 +183,34 @@ describe('lugares de la foto', () => {
       const { x, z } = aEscena(r, s.lon, s.lat)
       for (const [[px, py]] of Object.values(p.equipos)) expect(Math.hypot(px * 10 - mx - x, py * 10 - mz - z)).toBeLessThan(s.radioM)
     }
+  })
+
+  it('los camiones no pasan por debajo de una correa ni por dentro de un edificio', () => {
+    type Punto = [x: number, z: number]
+    const enMetros = (puntos: number[][]) =>
+      puntos.map(([lon, lat]): Punto => {
+        const { x, z } = aEscena(r, lon, lat)
+        return [x, z]
+      })
+    const alTramo = ([x, z]: Punto, [ax, az]: Punto, [bx, bz]: Punto) => {
+      const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)))
+      return Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z)
+    }
+    const conPuntos = (tipo: string) => lugares.instalaciones.flatMap((d) => (d.tipo === tipo && 'puntos' in d && d.puntos ? [enMetros(d.puntos)] : []))
+    const correas = conPuntos('correa').flatMap((p) => p.slice(1).map((b, i) => [p[i], b] as const))
+    const edificios = [...Object.values(PLANTAS), ALREDEDORES].flatMap((p) =>
+      [...(p.naves ?? []), ...(p.molienda ?? [])].map(([[px, py], , d]) => ({ c: [px * 10 - mx, py * 10 - mz] as Punto, radio: Math.hypot(d.w, d.d) / 2 })),
+    )
+    for (const camino of conPuntos('camino'))
+      camino.slice(1).forEach((b, i) => {
+        const a = camino[i]
+        const pasos = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 20)
+        for (let k = 0; k <= pasos; k++) {
+          const p: Punto = [a[0] + ((b[0] - a[0]) * k) / pasos, a[1] + ((b[1] - a[1]) * k) / pasos]
+          for (const [c, d] of correas) expect(alTramo(p, c, d)).toBeGreaterThan(25)
+          for (const e of edificios) expect(Math.hypot(p[0] - e.c[0], p[1] - e.c[1])).toBeGreaterThan(e.radio + 15)
+        }
+      })
   })
 
   it('los caminos y las correas no se salen del encuadre', () => {

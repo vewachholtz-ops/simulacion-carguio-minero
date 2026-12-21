@@ -61,6 +61,14 @@ export const MAT = {
   agua: new THREE.MeshStandardMaterial({ color: '#1d5746', roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }),
   solucion: new THREE.MeshStandardMaterial({ color: '#16211f', roughness: 0.12, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }),
   verde: liso('#3f8a6c', 0.3),
+  aguaVerde: liso('#22392d', 0.1, 0.1),
+  aguaTurquesa: liso('#2a5a52', 0.1, 0.1),
+  aguaOliva: liso('#7d7b4a', 0.2, 0.05),
+  aguaClara: liso('#a9c7bd', 0.15, 0.05),
+  geomembrana: liso('#33363c', 0.45, 0.05),
+  tierra: liso('#b18e6c', 0.98),
+  techoVerde: acanalado('#7fbf86', 0.05),
+  techoCeleste: acanalado('#a9c4dd', 0.05),
   equipo: liso('#e0a92c', 0.55, 0.1),
   amarillo: liso('#dba62f', 0.6),
   naranja: liso('#d2662e', 0.6),
@@ -298,6 +306,69 @@ export function correaAerea(a: THREE.Vector3, b: THREE.Vector3, suelo: (x: numbe
     for (const s of [-1, 1]) g.add(caja(1, alto + 4, 1, MAT.acero, p.x + s * 1.8, p.y - alto - 4, p.z + s * 1.2))
   }
   return g
+}
+
+/** Un polígono corrido hacia afuera (o hacia adentro, si es negativo) en el plano. */
+function correr(p: THREE.Vector2[], d: number) {
+  const area = p.reduce((s, a, i) => s + a.x * p[(i + 1) % p.length].y - p[(i + 1) % p.length].x * a.y, 0)
+  const lado = area > 0 ? 1 : -1
+  return p.map((v, i) => {
+    const antes = v.clone().sub(p[(i + p.length - 1) % p.length]).normalize()
+    const despues = p[(i + 1) % p.length].clone().sub(v).normalize()
+    const n1 = new THREE.Vector2(antes.y, -antes.x)
+    const n2 = new THREE.Vector2(despues.y, -despues.x)
+    const m = n1.clone().add(n2).normalize()
+    return v.clone().addScaledVector(m, (lado * d) / Math.max(0.5, m.dot(n1)))
+  })
+}
+
+/**
+ * Un embalse o una piscina: el pretil de tierra alrededor (parejo por arriba, con el talud hasta donde esté el suelo), la
+ * pared de adentro y el agua.
+ */
+export function embalse(borde: THREE.Vector2[], suelo: (x: number, z: number) => number, agua: NombreMaterial, alto: number) {
+  const corona = Math.max(...borde.map((p) => suelo(p.x, p.y))) + alto
+  const ancho = Math.min(7, 2 + alto)
+  const afuera = correr(borde, ancho)
+  const pie = correr(borde, ancho + alto * 2.6)
+  const fondo = correr(borde, -alto * 0.9)
+  const en = (p: THREE.Vector2, y: number) => new THREE.Vector3(p.x, y, p.y)
+  const talud: THREE.Vector3[][] = []
+  const revestida: THREE.Vector3[][] = []
+  for (let i = 0; i < borde.length; i++) {
+    const j = (i + 1) % borde.length
+    const base = (p: THREE.Vector2) => en(p, Math.min(suelo(p.x, p.y), corona) - 3)
+    talud.push([en(borde[i], corona), en(afuera[i], corona), en(afuera[j], corona), en(borde[j], corona)])
+    talud.push([en(afuera[i], corona), base(pie[i]), base(pie[j]), en(afuera[j], corona)])
+    revestida.push([en(fondo[i], corona - alto * 0.7), en(borde[i], corona), en(borde[j], corona), en(fondo[j], corona - alto * 0.7)])
+  }
+  // las caras miran hacia arriba sea cual sea el sentido del borde
+  const arriba = (cs: THREE.Vector3[][]) =>
+    cs.map((c) => (c[1].clone().sub(c[0]).cross(c[2].clone().sub(c[0])).y < 0 ? [...c].reverse() : c))
+  const g = new THREE.Group()
+  g.add(caras(arriba(talud), MAT.tierra), caras(arriba(revestida), MAT.geomembrana))
+  const espejo = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(fondo.map((p) => new THREE.Vector2(p.x, -p.y)))), MAT[agua])
+  espejo.rotation.x = -Math.PI / 2
+  espejo.position.y = corona - alto * 0.62
+  g.add(espejo)
+  return g
+}
+
+/** Un cordón de material acopiado (pretil, neumáticos, testigos): una loma larga y baja entre dos puntos. */
+export function cordon(largo: number, ancho: number, alto: number, material: NombreMaterial) {
+  const x = largo / 2
+  const v = (a: number, b: number, c: number) => new THREE.Vector3(a, b, c)
+  const t = ancho * 0.22
+  return caras(
+    [
+      [v(-x, -4, ancho / 2 + 4), v(x, -4, ancho / 2 + 4), v(x, alto, t), v(-x, alto, t)],
+      [v(x, -4, -ancho / 2 - 4), v(-x, -4, -ancho / 2 - 4), v(-x, alto, -t), v(x, alto, -t)],
+      [v(-x, alto, t), v(x, alto, t), v(x, alto, -t), v(-x, alto, -t)],
+      [v(x, -4, ancho / 2 + 4), v(x, -4, -ancho / 2 - 4), v(x, alto, -t), v(x, alto, t)],
+      [v(-x, -4, -ancho / 2 - 4), v(-x, -4, ancho / 2 + 4), v(-x, alto, t), v(-x, alto, -t)],
+    ],
+    MAT[material],
+  )
 }
 
 // ---------------------------------------------------------------- equipos móviles

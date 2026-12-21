@@ -20,6 +20,27 @@ export interface Relieve {
   tallas?: Talla[]
   /** El desierto de alrededor, más grueso. */
   entorno?: Entorno
+  /** Cada rajo en una grilla tres veces más fina, para tallarle los bancos. */
+  rajos?: GrillaRajo[]
+  /** Los caminos de los camiones, tallados en el terreno. */
+  caminos?: Camino[]
+}
+
+/** El detalle de un rajo: las columnas y filas de la grilla gruesa que ocupa, y sus cotas con tres puntos por celda. */
+export interface GrillaRajo {
+  nombre: string
+  columnas: [number, number]
+  filas: [number, number]
+  alturas: Float32Array
+}
+
+export const FINURA_GRILLA = 3
+
+export interface Camino {
+  sector: string
+  camiones: number
+  /** El eje: x y z de la escena, y la cota en metros sobre el mar, cada unos 12 m. */
+  puntos: [x: number, z: number, cota: number][]
 }
 
 /** La malla de alrededor: columnas y filas a distancias propias, con un hueco donde va el encuadre. */
@@ -113,16 +134,24 @@ function aCotas(crudo: Uint16Array, puntos: number, minimo: number, escala: numb
 }
 
 export async function cargarRelieve(base: string): Promise<Relieve> {
-  const [meta, crudo, crudoEntorno] = await Promise.all([
+  const [meta, crudo, crudoRajos, crudoEntorno] = await Promise.all([
     fetch(`${base}relieve.json`).then((x) => {
       if (!x.ok) throw new Error(`No se pudo leer relieve.json (${x.status})`)
       return x.json()
     }),
     binario(`${base}alturas.bin`),
+    binario(`${base}rajos.bin`),
     binario(`${base}entorno.bin`),
   ])
   const [nx, nz] = meta.malla as [number, number]
   const { xs, zs, hueco, cotaMin } = meta.entorno
+  let desde = 0
+  const rajos = (meta.rajos as Omit<GrillaRajo, 'alturas'>[]).map((g): GrillaRajo => {
+    const puntos = ((g.columnas[1] - g.columnas[0]) * FINURA_GRILLA + 1) * ((g.filas[1] - g.filas[0]) * FINURA_GRILLA + 1)
+    const alturas = aCotas(crudoRajos.subarray(desde, desde + puntos), puntos, meta.cotaMin, meta.escalaAltura, 'rajos.bin')
+    desde += puntos
+    return { ...g, alturas }
+  })
   return {
     centro: meta.centro,
     ladoX: meta.ladoXM,
@@ -140,5 +169,7 @@ export async function cargarRelieve(base: string): Promise<Relieve> {
       filas: hueco.filas,
       alturas: aCotas(crudoEntorno, xs.length * zs.length, cotaMin, meta.escalaAltura, 'entorno.bin'),
     },
+    rajos,
+    caminos: meta.caminos,
   }
 }

@@ -22,7 +22,7 @@ interface AjusteLuz {
 /** El sol (azimut desde el norte, hacia el este) y la luz del cielo de cada momento. */
 export const LUCES: Record<Luz, AjusteLuz> = {
   dia: {
-    sol: { color: '#fff6ea', intensidad: 3.6, azimut: 16, elevacion: 38 },
+    sol: { color: '#fff6ea', intensidad: 3.5, azimut: 62, elevacion: 46 },
     cielo: { arriba: '#c9dcf2', abajo: '#7d6757', intensidad: 0.95 },
     exposicion: 0.96,
     bruma: '#d5dde2',
@@ -101,6 +101,7 @@ export class EscenaDistrito {
   private sucia = true
   private ultimo = 0
   private reloj = 0
+  private lentos = 0
   private aLaVista = true
   private mirador: IntersectionObserver
   private vuelo: { desde: THREE.Spherical; hacia: THREE.Spherical; t0: THREE.Vector3; t1: THREE.Vector3; inicio: number; dura: number } | null =
@@ -474,6 +475,7 @@ export class EscenaDistrito {
       // si lo único que se mueve son los camiones, basta con unos 30 cuadros por segundo
       if (andan && !volando && !moviendo && !this.sucia && ahora - this.ultimo < 30) return this.pedir()
       if (andan) {
+        this.medirRitmo(ahora - this.ultimo)
         this.reloj += Math.min(0.1, (ahora - this.ultimo) / 1000)
         this.instalaciones!.camiones.mover(this.reloj)
       }
@@ -483,6 +485,14 @@ export class EscenaDistrito {
       this.avisar()
       if (volando || moviendo || andan) this.pedir()
     })
+  }
+
+  /** Si el equipo no alcanza a dibujar unos 12 cuadros por segundo, los camiones se detienen: vale más que la página responda. */
+  private medirRitmo(ms: number) {
+    // un corte largo (otra pestaña, la primera carga) no cuenta
+    if (ms > 1500) return
+    this.lentos = ms > 85 ? this.lentos + 1 : Math.max(0, this.lentos - 1)
+    if (this.lentos >= 8) this.quietos = true
   }
 
   /** Algo cambió: dibujar el próximo cuadro aunque los camiones no lo pidan. */

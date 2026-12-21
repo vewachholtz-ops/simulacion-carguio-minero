@@ -24,7 +24,7 @@ El distrito de Escondida sobre su relieve y su foto satelital, con el proceso, l
 
 ## Qué hace
 
-**Muestra la mina como es.** El terreno es el de verdad: una foto del satélite Sentinel-2 de diciembre de 2026 sobre el relieve Copernicus. Las plantas están levantadas sobre su huella, y los camiones andan por los caminos que se ven en la foto.
+**Muestra la mina como es.** El terreno es el de verdad: una foto del satélite Sentinel-2 de diciembre de 2026 sobre el relieve Copernicus. Los rajos siguen los bancos de la foto; las plantas, los campamentos y los embalses están levantados sobre su huella, y los camiones andan por los caminos que se ven.
 
 **Une las vistas con los mismos equipos.** El molino que aparece en el 3D es el mismo del diagrama de proceso y del calendario de mantención, con su código.
 
@@ -52,7 +52,7 @@ El distrito de Escondida sobre su relieve y su foto satelital, con el proceso, l
 - **Dimensionar la flota:** con la mina de ejemplo, la producción y el costo por tonelada de 4 a 24 camiones publicados por la versión Python y un botón que corre los mismos 630 turnos en tu navegador; con tu mina, el barrido alrededor de su equilibrio, la flota de menor costo, la que llega al 95 % del máximo y la que cumple la meta. Todo se descarga en Excel.
 - **Cómo funciona:** el ciclo del camión, las decisiones de modelamiento y los parámetros de la mina en pantalla.
 
-El distrito se arma con [`scripts/relieve.py`](scripts/relieve.py), que junta el relieve y la foto (ver [TERCEROS.md](TERCEROS.md)). El relieve es de 2011 a 2015 y los rajos crecieron: su borde es el de la foto de 2026 y su forma por dentro es aproximada.
+El distrito se arma con [`scripts/relieve.py`](scripts/relieve.py), que junta el relieve y la foto (ver [TERCEROS.md](TERCEROS.md)). El relieve es de 2011 a 2015 y la mina cambió, así que los rajos se rehacen desde la foto de 2026: las paredes siguen los bancos que se ven y el camino de los camiones, que baja parejo, da la profundidad (estimada).
 
 La maqueta del turno está hecha con three.js y sigue el acabado de las figuras de [Anatomy](https://github.com/wheresryan22/anatomy) (MIT): sólidos color papel con un tono por cara según hacia dónde mira, líneas finas en tres tonos y color solo donde importa: el mineral de cobre y las fallas. Es una sola mina dibujada para cualquier escenario; lo que cambia con tus números son la flota, las palas, los tiempos y lo que hace cada equipo en cada minuto.
 

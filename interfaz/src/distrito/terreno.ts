@@ -75,10 +75,10 @@ function materialSuelo(color: THREE.Texture, normales: THREE.Texture, grano: THR
   })
   m.onBeforeCompile = (s) => {
     s.uniforms.grano = { value: grano }
-    const varying = `varying vec3 vMundo;${conBancos ? '\nvarying vec2 vBanco;' : ''}`
+    const varying = `varying vec3 vMundo;${conBancos ? '\nvarying vec2 vBanco;\nvarying vec3 vForma;' : ''}`
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${varying}${conBancos ? '\nattribute vec2 banco;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvMundo = position;${conBancos ? '\nvBanco = banco;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvMundo = position;${conBancos ? '\nvBanco = banco;\nvForma = normal;' : ''}`)
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D grano;\n${varying}`)
       .replace(
@@ -91,24 +91,37 @@ function materialSuelo(color: THREE.Texture, normales: THREE.Texture, grano: THR
         diffuseColor.rgb *= 1.0 + cerca * (0.1 * g1.x + 0.085 * g2.x);
         ${
           conBancos
-            ? `float detalle = (1.0 - smoothstep(2.0, 6.5, mpp)) * vBanco.x;
+            ? `// los bancos, píxel a píxel: g va de 0 (al pie de una berma) a 1; la cara es el último tramo
+        float detalle = (1.0 - smoothstep(1.6, 5.0, mpp)) * vBanco.x;
+        float fBanco = (vBanco.y + 1.6 * g2.x) / ${ALTO_BANCO.toFixed(1)};
+        float anchoF = clamp(fwidth(vBanco.y / ${ALTO_BANCO.toFixed(1)}), 1e-4, 1.0);
+        float g = fract(fBanco);
+        float suaveF = max(anchoF, 0.03);
+        float cara = smoothstep(${(1 - CARA).toFixed(3)} - suaveF, ${(1 - CARA).toFixed(3)} + suaveF, g) * (1.0 - smoothstep(1.0 - suaveF, 1.0, g));
+        detalle *= 1.0 - smoothstep(0.22, 0.6, anchoF);
         {
-          float f = vBanco.y / ${ALTO_BANCO.toFixed(1)};
-          float fw = max(fwidth(f), 1e-4);
-          float g = fract(f);
-          float borde = 1.0 - smoothstep(0.0, fw * 1.5, min(g, 1.0 - g));
-          float pie = 1.0 - smoothstep(0.0, fw * 1.5, abs(g - ${(1 - CARA).toFixed(3)}));
-          float nitidez = (1.0 - smoothstep(0.08, 0.26, fw)) * detalle;
-          diffuseColor.rgb *= 1.0 + borde * nitidez * 0.16 - pie * nitidez * 0.34;
+          float pie = 1.0 - smoothstep(0.0, 0.05 + anchoF, abs(g - ${(1 - CARA).toFixed(3)}));
+          float cresta = 1.0 - smoothstep(0.0, 0.04 + anchoF, min(g, 1.0 - g));
+          diffuseColor.rgb *= 1.0 + detalle * (0.1 * cresta - 0.22 * pie - 0.1 * cara + 0.16 * cara * g1.x);
         }`
             : ''
         }`,
       )
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nvec3 normalForma = normal;')
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        ${conBancos ? 'normal = normalize(mix(normal, normalForma, detalle));' : ''}
+        ${
+          conBancos
+            ? `{
+          // la berma mira hacia arriba; la cara, hacia donde cae la pared
+          vec3 lisa = normalize(vForma);
+          vec2 cae = lisa.xz / max(length(lisa.xz), 1e-3);
+          vec3 berma = normalize(mix(lisa, vec3(0.0, 1.0, 0.0), 0.8));
+          vec3 enCara = normalize(vec3(cae.x * 0.9, 0.42, cae.y * 0.9));
+          normal = normalize(mix(normal, normalMatrix * mix(berma, enCara, cara), detalle));
+        }`
+            : ''
+        }
         normal = normalize(normal + normalMatrix * vec3(g1.y * 0.1 + g2.y * 0.13, 0.0, g1.z * 0.1 + g2.z * 0.13) * cerca);`,
       )
   }

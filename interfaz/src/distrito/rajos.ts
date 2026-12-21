@@ -1,18 +1,19 @@
-// Los bancos de los rajos. La foto ya los muestra desde lejos; de cerca no alcanza, y el relieve satelital (un punto cada
-// 30 m) tampoco los tiene. Aquí cada rajo lleva una malla seis veces más fina que el resto del encuadre: se interpola el
-// relieve con curvas suaves y se tallan los bancos en las paredes, cada 15 m de altura, con una cara empinada y una
-// berma plana. Ilustran cómo se ve una pared por bancos; no son el diseño minero.
+// Los rajos, en una malla más fina que el resto. scripts/relieve.py los deja con la forma que dice la foto (las paredes van
+// paralelas a sus bancos) y con los caminos ya cortados; aquí se afina la grilla, se asienta la calzada de cada camino y se
+// marca dónde hay pared. Los bancos (cada 15 m de altura, una cara empinada y una berma plana) los dibuja terreno.ts al
+// acercarse, cuando la foto ya no alcanza. Ilustran cómo se ve una pared por bancos; no son el diseño minero.
 import * as THREE from 'three'
-import { aEscena, bilineal, type Relieve, type Talla } from './relieve'
+import { aEscena, bilineal, type Camino, FINURA_GRILLA, type GrillaRajo, type Relieve, type Talla } from './relieve'
 
 /** La altura de un banco, en metros. */
 export const ALTO_BANCO = 15
 /** Qué parte de cada banco (en altura) es la cara; el resto es la berma. */
 export const CARA = 0.36
-/** Cuántas veces más fina que la grilla del relieve es la malla de un rajo. */
-const FINURA = 6
-/** Cuánto terreno alrededor del rajo entra en la malla fina, en metros. */
-const MARGEN = 220
+/** Cuántas veces más fina que la grilla del rajo es su malla (y seis veces más que la del relieve). */
+const DETALLE = 2
+const FINURA = FINURA_GRILLA * DETALLE
+/** La calzada de un camino, desde su eje, y hasta dónde llega el talud que la une con los bancos (m). */
+const CALZADA = { mitad: 16, talud: 30 }
 
 type LonLat = [number, number]
 
@@ -21,11 +22,11 @@ export interface DefRajo {
   poligono: LonLat[]
 }
 
-/** Lo que la escena necesita para dibujar un rajo tallado. Las cotas finas quedan además en el relieve (tallas). */
+/** Lo que la escena necesita para dibujar un rajo. Las cotas finas quedan además en el relieve (tallas). */
 export interface RajoTallado {
   nombre: string
   talla: Talla
-  /** Por punto: cuánto es pared con bancos (0 a 1) y la cota sin tallar sobre el fondo, en metros. */
+  /** Por punto: cuánto es pared con bancos (0 a 1) y su cota sobre el fondo, en metros. */
   banco: Float32Array
   /** La cota del fondo, en metros sobre el mar: los bancos se cuentan desde ahí. */
   fondo: number
@@ -58,23 +59,23 @@ function distanciaAlBorde(poli: { x: number; z: number }[], x: number, z: number
   return (dentro ? 1 : -1) * Math.sqrt(min)
 }
 
+/** Afina cada rajo del que haya grilla, y deja sus cotas en el relieve. */
 export function tallarRajos(r: Relieve, defs: DefRajo[]): RajoTallado[] {
-  const tallados = defs.map((d) => tallar(r, d))
+  const tallados = defs.flatMap((d) => {
+    const grilla = r.rajos?.find((g) => g.nombre === d.nombre)
+    return grilla ? [tallar(r, d, grilla, r.caminos ?? [])] : []
+  })
   r.tallas = tallados.map((t) => t.talla)
   return tallados
 }
 
-function tallar(r: Relieve, def: DefRajo): RajoTallado {
+function tallar(r: Relieve, def: DefRajo, g: GrillaRajo, caminos: Camino[]): RajoTallado {
   const dxG = r.ladoX / (r.nx - 1)
   const dzG = r.ladoZ / (r.nz - 1)
   const poli = def.poligono.map(([lon, lat]) => aEscena(r, lon, lat))
-  const xs = poli.map((p) => p.x)
-  const zs = poli.map((p) => p.z)
   // la malla fina calza con la grilla gruesa: parte y termina en sus líneas
-  const i0 = Math.max(0, Math.floor((Math.min(...xs) - MARGEN + r.ladoX / 2) / dxG))
-  const i1 = Math.min(r.nx - 1, Math.ceil((Math.max(...xs) + MARGEN + r.ladoX / 2) / dxG))
-  const j0 = Math.max(0, Math.floor((Math.min(...zs) - MARGEN + r.ladoZ / 2) / dzG))
-  const j1 = Math.min(r.nz - 1, Math.ceil((Math.max(...zs) + MARGEN + r.ladoZ / 2) / dzG))
+  const [i0, i1] = g.columnas
+  const [j0, j1] = g.filas
   const nx = (i1 - i0) * FINURA + 1
   const nz = (j1 - j0) * FINURA + 1
   const x0 = -r.ladoX / 2 + i0 * dxG
@@ -89,27 +90,26 @@ function tallar(r: Relieve, def: DefRajo): RajoTallado {
   const distGruesa = new Float32Array(gx * gz)
   for (let j = 0; j < gz; j++)
     for (let i = 0; i < gx; i++) distGruesa[j * gx + i] = distanciaAlBorde(poli, x0 + i * dxG, z0 + j * dzG)
-  // la cota suave (bicúbica, separada: primero a lo largo de cada fila gruesa, después entre filas)
-  const filas = gz + 3
-  const enFila = new Float32Array(filas * nx)
-  const h = (ii: number, jj: number) =>
-    r.alturas[THREE.MathUtils.clamp(jj, 0, r.nz - 1) * r.nx + THREE.MathUtils.clamp(ii, 0, r.nx - 1)]
-  for (let f = 0; f < filas; f++) {
-    const jj = j0 - 1 + f
+
+  // la cota suave (bicúbica, separada: primero a lo largo de cada fila de la grilla del rajo, después entre filas)
+  const mx = (i1 - i0) * FINURA_GRILLA + 1
+  const mz = (j1 - j0) * FINURA_GRILLA + 1
+  const enFila = new Float32Array(mz * nx)
+  const h = (i: number, j: number) => g.alturas[j * mx + THREE.MathUtils.clamp(i, 0, mx - 1)]
+  for (let j = 0; j < mz; j++)
     for (let a = 0; a < nx; a++) {
-      const i = i0 + Math.floor(a / FINURA)
-      const u = (a % FINURA) / FINURA
-      enFila[f * nx + a] = cr(h(i - 1, jj), h(i, jj), h(i + 1, jj), h(i + 2, jj), u)
+      const i = Math.floor(a / DETALLE)
+      enFila[j * nx + a] = cr(h(i - 1, j), h(i, j), h(i + 1, j), h(i + 2, j), (a % DETALLE) / DETALLE)
     }
-  }
+  const fila = (j: number, a: number) => enFila[THREE.MathUtils.clamp(j, 0, mz - 1) * nx + a]
   const lisa = new Float32Array(n)
   const dist = new Float32Array(n)
   for (let b = 0; b < nz; b++) {
-    const f = Math.floor(b / FINURA) + 1
-    const v = (b % FINURA) / FINURA
+    const j = Math.floor(b / DETALLE)
+    const v = (b % DETALLE) / DETALLE
     for (let a = 0; a < nx; a++) {
       const k = b * nx + a
-      const cubica = cr(enFila[(f - 1) * nx + a], enFila[f * nx + a], enFila[(f + 1) * nx + a], enFila[(f + 2) * nx + a], v)
+      const cubica = cr(fila(j - 1, a), fila(j, a), fila(j + 1, a), fila(j + 2, a), v)
       // en el borde de la malla manda la grilla gruesa (lineal), para que las dos calcen sin escalón
       const w = suave(0, 2, Math.min(a, nx - 1 - a, b, nz - 1 - b) / FINURA)
       const lineal = bilineal(r.alturas, r.nx, r.nz, i0 + a / FINURA, j0 + b / FINURA)
@@ -125,24 +125,48 @@ function tallar(r: Relieve, def: DefRajo): RajoTallado {
   adentro.sort()
   const fondo = adentro[Math.floor(adentro.length * 0.01)]
 
-  // los bancos: la cota se escalona cada 15 m sobre el fondo, de a poco desde el borde hacia adentro
+  // a qué distancia queda el camino más cercano, y su cota ahí
+  const alCamino = new Float32Array(n).fill(Infinity)
+  const cotaCamino = new Float32Array(n)
+  for (const c of caminos)
+    for (let s = 0; s + 1 < c.puntos.length; s++) {
+      const [px, pz, pc] = c.puntos[s]
+      const [qx, qz, qc] = c.puntos[s + 1]
+      const alcance = CALZADA.talud
+      const aMin = Math.max(0, Math.ceil((Math.min(px, qx) - alcance - x0) / dx))
+      const aMax = Math.min(nx - 1, Math.floor((Math.max(px, qx) + alcance - x0) / dx))
+      const bMin = Math.max(0, Math.ceil((Math.min(pz, qz) - alcance - z0) / dz))
+      const bMax = Math.min(nz - 1, Math.floor((Math.max(pz, qz) + alcance - z0) / dz))
+      const ex = qx - px
+      const ez = qz - pz
+      const largo2 = ex * ex + ez * ez || 1
+      for (let b = bMin; b <= bMax; b++)
+        for (let a = aMin; a <= aMax; a++) {
+          const x = x0 + a * dx
+          const z = z0 + b * dz
+          const t = THREE.MathUtils.clamp(((x - px) * ex + (z - pz) * ez) / largo2, 0, 1)
+          const d = Math.hypot(px + ex * t - x, pz + ez * t - z)
+          const k = b * nx + a
+          if (d < alCamino[k]) {
+            alCamino[k] = d
+            cotaCamino[k] = pc + (qc - pc) * t
+          }
+        }
+    }
+
+  // la calzada, a su cota; y las paredes: donde el suelo es casi plano (el fondo, las plataformas) no hay bancos
   const alturas = new Float32Array(n)
   const datos = new Float32Array(n * 2)
   for (let b = 0; b < nz; b++)
     for (let a = 0; a < nx; a++) {
       const k = b * nx + a
-      const w = suave(-15, 80, dist[k])
-      // los bancos van en las paredes; donde el suelo es casi plano (el fondo, las plataformas) queda liso
+      const calzada = 1 - suave(CALZADA.mitad, CALZADA.talud, alCamino[k])
       const ka = Math.min(nx - 1, a + 1) - Math.max(0, a - 1)
       const kb = Math.min(nz - 1, b + 1) - Math.max(0, b - 1)
-      const gx = (lisa[b * nx + Math.min(nx - 1, a + 1)] - lisa[b * nx + Math.max(0, a - 1)]) / (ka * dx)
-      const gz = (lisa[Math.min(nz - 1, b + 1) * nx + a] - lisa[Math.max(0, b - 1) * nx + a]) / (kb * dz)
-      const enPared = w * suave(0.1, 0.3, Math.hypot(gx, gz))
-      const f = (lisa[k] - fondo) / ALTO_BANCO
-      const piso = Math.floor(f)
-      const tallada = fondo + ALTO_BANCO * (piso + suave(1 - CARA, 1, f - piso))
-      alturas[k] = lisa[k] + (tallada - lisa[k]) * enPared
-      datos[k * 2] = enPared
+      const pendX = (lisa[b * nx + Math.min(nx - 1, a + 1)] - lisa[b * nx + Math.max(0, a - 1)]) / (ka * dx)
+      const pendZ = (lisa[Math.min(nz - 1, b + 1) * nx + a] - lisa[Math.max(0, b - 1) * nx + a]) / (kb * dz)
+      alturas[k] = calzada > 0 ? lisa[k] + (cotaCamino[k] - lisa[k]) * calzada : lisa[k]
+      datos[k * 2] = suave(-15, 80, dist[k]) * suave(0.1, 0.3, Math.hypot(pendX, pendZ)) * (1 - calzada)
       datos[k * 2 + 1] = lisa[k] - fondo
     }
 

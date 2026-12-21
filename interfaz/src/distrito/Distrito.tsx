@@ -121,9 +121,10 @@ La mina como se ve desde el satélite, puesta sobre su relieve real: los dos raj
 
       <p className="mt-3 max-w-[90ch] text-[12.5px] leading-relaxed text-tinta-tenue">
         Foto: Sentinel-2, 18 de diciembre de 2026, 10 m por píxel (contiene datos modificados de Copernicus Sentinel 2026). Relieve:
-        Copernicus GLO-30, tomado entre 2011 y 2015, con la altura exagerada 1,5 veces. Los rajos y el tranque crecieron desde entonces: su
-        borde es el de la foto y su forma por dentro es aproximada. Los edificios están sobre su huella en la foto; sus alturas y lo que
-        tienen adentro son ilustrativos, igual que el color del desierto más allá de la foto. Equipos, planes y cifras son DEMO: no son datos de
+        Copernicus GLO-30, tomado entre 2011 y 2015, con la altura exagerada 1,5 veces. La mina cambió desde
+        entonces: los rajos se rehicieron siguiendo los bancos y los caminos de la foto, y su profundidad es estimada. Los edificios, las
+        piscinas y los embalses están sobre su huella en la foto; sus alturas y lo que tienen adentro son ilustrativos, igual que el color del
+        desierto más allá de la foto. Equipos, planes y cifras son DEMO: no son datos de
         la compañía.
       </p>
     </div>
