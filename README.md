@@ -1,9 +1,9 @@
 <div align="center">
 
-# Tolva: simulación de carguío minero
+# Tolva: gemelo 3D y simulación minera
 
-**¿Cuántos camiones necesita una mina a rajo abierto?**<br>
-Una simulación de eventos discretos con palas, camiones, un chancador y fallas, que se puede mirar turno a turno y responde con producción, colas y costo por tonelada.
+**Una mina de cobre en 3D, y cuántos camiones necesita.**<br>
+El distrito de Escondida sobre su relieve y su foto satelital, con el proceso, la mantención y los costos en datos de demostración; y una simulación de eventos discretos que dimensiona la flota.
 
 [**Abrir Tolva**](https://vewachholtz-ops.github.io/simulacion-carguio-minero/) | [**Tu mina**](https://vewachholtz-ops.github.io/simulacion-carguio-minero/#mina) | [Resultados](#resultados) | [El modelo](#el-modelo) | [Cómo se verifica](#cómo-se-verifica) | [Correrlo en tu computador](#correrlo-en-tu-computador)
 
@@ -16,13 +16,19 @@ Una simulación de eventos discretos con palas, camiones, un chancador y fallas,
 <sub><i>Discrete-event simulation of an open-pit shovel–truck system (SimPy) to size the truck fleet, with replications, confidence intervals and a cost-per-tonne analysis, plus a web app that animates a shift and runs the fleet sweep in the browser.</i></sub>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/rajo-oscuro.png">
-  <img alt="Tolva abierta en el turno: la maqueta 3D de la mina, con el rajo de ocho bancos y su rampa, el bloque cortado con sus capas de roca, los camiones cargados con mineral color cobre, un camión vaciando en el chancador y la correa al acopio; a la derecha, la hora del turno, las toneladas, las colas y los controles de la flota" src="docs/rajo-claro.png" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/distrito-oscuro.webp">
+  <img alt="El distrito en 3D: la foto satelital de Escondida sobre su relieve, con el rajo, los botaderos, las pilas de lixiviación y el tranque de relaves, una etiqueta por sector con su avance contra el plan, la lista de sectores a la izquierda y el cobre fino por mes abajo" src="docs/distrito-claro.webp" width="100%">
 </picture>
 
 </div>
 
 ## Qué hace
+
+**Muestra la mina como es.** El terreno es el de verdad: una foto del satélite Sentinel-2 de diciembre de 2026 sobre el relieve Copernicus. Las plantas están levantadas sobre su huella, y los camiones andan por los caminos que se ven en la foto.
+
+**Une las vistas con los mismos equipos.** El molino que aparece en el 3D es el mismo del diagrama de proceso y del calendario de mantención, con su código.
+
+> Las cifras del distrito (producción, disponibilidad, órdenes, personas y costos) son **DEMO**: inventadas y siempre iguales. No son de BHP ni de Minera Escondida, y este proyecto no tiene relación con ellos.
 
 **Dimensiona la flota.** Prueba de 4 a 24 camiones: con 12 el costo por tonelada es mínimo (1,14 USD/t) y con 14 se llega al 95 % de la producción máxima.
 
@@ -32,24 +38,34 @@ Una simulación de eventos discretos con palas, camiones, un chancador y fallas,
 
 **Con los números de tu mina.** En «Tu mina» escribes tu operación (camiones, palas, capacidad, tiempos de carga, distancia y velocidades al chancador, fallas, turno, costos y una meta de toneladas), o partes de una mina en blanco. El simulador y el barrido se recalculan con ella; la guardas en el navegador, la compartes con un enlace, comparas dos escenarios con el mismo azar y descargas todo en Excel. El mismo archivo del escenario corre en Python: `uv run carguio --escenario mi-mina.json`.
 
-**Se puede mirar.** La app muestra el turno en una maqueta 3D de la mina: el rajo con sus bancos y su rampa, cada camión subiendo cargado (con el mineral en la tolva) o bajando vacío, las palas girando para cargar, las colas, las fallas, el camión que vacía en el chancador y el acopio que crece con las toneladas. Se gira y se acerca con el mouse. Cambias camiones, palas o fallas y el turno se vuelve a simular al tiro.
+**Se puede mirar el turno.** La app lo muestra en una maqueta 3D: el rajo con sus bancos y su rampa, cada camión subiendo cargado (con el mineral en la tolva) o bajando vacío, las palas girando para cargar, las colas, las fallas, el camión que vacía en el chancador y el acopio que crece con las toneladas. Se gira y se acerca con el mouse. Cambias camiones, palas o fallas y el turno se vuelve a simular al tiro.
 
 ## La app
 
-[Tolva](https://vewachholtz-ops.github.io/simulacion-carguio-minero/) es una página estática, sin servidor: nada de lo que escribes sale de tu navegador. Se abre en el turno y tiene cuatro pestañas:
+[Tolva](https://vewachholtz-ops.github.io/simulacion-carguio-minero/) es una página estática, sin servidor: nada de lo que escribes sale de tu navegador. Se abre en el distrito y tiene siete pestañas:
 
+- **Distrito 3D:** diez sectores para volar a cada uno, con su indicador contra el plan, sus equipos y sus novedades; luz de día, de tarde o de noche, y vista en planta.
+- **Proceso:** el diagrama de la mina al cátodo y al concentrado, con las variables de cada etapa en los últimos siete días y el salto al mismo equipo en 3D.
+- **Mantención:** el calendario del año con las órdenes de cada día y por qué un día está en rojo, quién hace qué, y los costos contra el presupuesto.
 - **Turno:** la maqueta 3D de la mina con el turno en movimiento, la bitácora de las palas y el chancador, y los controles (camiones, palas, fallas, velocidad, otro turno).
 - **Tu mina:** los números de una operación propia, agrupados como se piensan en terreno; la ruta se puede dar como distancia y velocidades. Al lado, las cuentas que salen directo de esos números (ciclo, lo que mueve un camión, lo máximo que cargan las palas y recibe el chancador, los camiones para el equilibrio) y si la meta es alcanzable. Se guarda en el navegador, se comparte con un enlace (la mina va dentro de la dirección), se descarga como JSON y se abre de vuelta. Debajo, **comparar dos escenarios**: los dos corren los mismos turnos de azar y la tabla muestra la diferencia con su intervalo de 95 %, descargable en Excel.
 - **Dimensionar la flota:** con la mina de ejemplo, la producción y el costo por tonelada de 4 a 24 camiones publicados por la versión Python y un botón que corre los mismos 630 turnos en tu navegador; con tu mina, el barrido alrededor de su equilibrio, la flota de menor costo, la que llega al 95 % del máximo y la que cumple la meta. Todo se descarga en Excel.
 - **Cómo funciona:** el ciclo del camión, las decisiones de modelamiento y los parámetros de la mina en pantalla.
 
-La maqueta está hecha con three.js y sigue el acabado de las figuras de [Anatomy](https://github.com/wheresryan22/anatomy) (MIT): sólidos color papel con un tono por cara según hacia dónde mira, líneas finas en tres tonos y color solo donde importa: el mineral de cobre y las fallas. Es una sola mina dibujada para cualquier escenario; lo que cambia con tus números son la flota, las palas, los tiempos y lo que hace cada equipo en cada minuto.
+El distrito se arma con [`scripts/relieve.py`](scripts/relieve.py), que junta el relieve y la foto (ver [TERCEROS.md](TERCEROS.md)). El relieve es de 2011 a 2015 y los rajos crecieron: su borde es el de la foto de 2026 y su forma por dentro es aproximada.
+
+La maqueta del turno está hecha con three.js y sigue el acabado de las figuras de [Anatomy](https://github.com/wheresryan22/anatomy) (MIT): sólidos color papel con un tono por cara según hacia dónde mira, líneas finas en tres tonos y color solo donde importa: el mineral de cobre y las fallas. Es una sola mina dibujada para cualquier escenario; lo que cambia con tus números son la flota, las palas, los tiempos y lo que hace cada equipo en cada minuto.
 
 El modelo de la app es el de [`src/carguio/modelo.py`](src/carguio/modelo.py), escrito otra vez en TypeScript ([`interfaz/src/modelo/`](interfaz/src/modelo/)) para que corra rápido en el navegador y se pueda animar. Las dos versiones usan generadores de azar distintos, así que no dan los mismos turnos: dan los mismos promedios y la misma variación, y las pruebas lo comprueban (ver [Cómo se verifica](#cómo-se-verifica)).
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/rajo-oscuro.png">
+  <img alt="Un turno en el rajo: la maqueta 3D con los camiones en la rampa, las palas en el fondo, el chancador y el acopio; a la derecha, la hora del turno, las toneladas, las colas y los controles de la flota" src="docs/rajo-claro.png" width="100%">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/mina-oscuro.png">
-  <img alt="Tu mina: una mina inventada con 18 camiones de 240 t y 3 palas, la ruta descrita como 4,2 km a 28 km/h cargado y 40 km/h vacío, y al lado las cuentas que salen de esos números: ciclo de 19,5 min, 737 t/h por camión, hasta 12.789 t/h en las palas y 18,5 camiones para el equilibrio" src="docs/mina-claro.png" width="100%">
+  <img alt="Tu mina: el formulario con la flota, el carguío, la ruta al chancador, la descarga y las fallas de la mina de ejemplo, y al lado las cuentas que salen de esos números: ciclo de 26,1 min, 505 t/h por camión, hasta 6.242 t/h en las palas y 13,5 camiones para el equilibrio" src="docs/mina-claro.png" width="100%">
 </picture>
 
 <picture>

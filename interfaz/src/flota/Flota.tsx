@@ -146,7 +146,7 @@ export function Flota() {
         </p>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border bg-superficie px-4 py-3">
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border bg-superficie sombra-suave px-4 py-3">
         <Boton variante={app ? 'contorno' : 'principal'} onClick={correr} disabled={avance !== null}>
           {avance !== null ? <LoaderCircle className="animate-spin" aria-hidden /> : <Cpu aria-hidden />}
           {avance !== null ? `Simulando ${numero(avance * 100)}${NB}%` : app ? 'Volver a correr' : 'Correr el barrido en tu navegador'}
@@ -187,7 +187,7 @@ export function Flota() {
 
       {(app || python) && (
         <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <figure className="rounded-lg border bg-superficie p-4">
+          <figure className="rounded-lg border bg-superficie sombra-suave p-4">
             <figcaption className="mb-2">
               <span className="block text-[14.5px] font-semibold">Producción</span>
               <span className="text-[12.5px] text-tinta-tenue">toneladas por hora, sin contar el inicio del turno</span>
@@ -201,7 +201,7 @@ export function Flota() {
               }
             />
           </figure>
-          <figure className="rounded-lg border bg-superficie p-4">
+          <figure className="rounded-lg border bg-superficie sombra-suave p-4">
             <figcaption className="mb-2">
               <span className="block text-[14.5px] font-semibold">Costo por tonelada</span>
               <span className="text-[12.5px] text-tinta-tenue">
@@ -264,7 +264,7 @@ export function Flota() {
       )}
 
       {(app || python) && (
-        <details className="group mt-5 overflow-hidden rounded-lg border bg-superficie">
+        <details className="group mt-5 overflow-hidden rounded-lg border bg-superficie sombra-suave">
           <summary className="cursor-pointer list-none px-4 py-3 text-[14px] font-medium [&::-webkit-details-marker]:hidden">
             <span className="mr-2 inline-block transition-transform group-open:rotate-90">›</span>
             La tabla, flota por flota
@@ -280,7 +280,7 @@ export function Flota() {
 
 function Tarjeta({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg border bg-superficie px-4 py-3.5 text-[14px] leading-relaxed text-tinta-suave">
+    <div className="rounded-lg border bg-superficie sombra-suave px-4 py-3.5 text-[14px] leading-relaxed text-tinta-suave">
       <p className="mb-1 text-[14px] font-semibold text-tinta">{titulo}</p>
       {children}
     </div>

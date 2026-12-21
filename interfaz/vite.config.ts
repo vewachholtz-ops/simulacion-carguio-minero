@@ -23,7 +23,7 @@ function licencias(): Plugin {
         const nombre = resto[0].startsWith('@') ? `${resto[0]}/${resto[1]}` : resto[0]
         paquetes.set(nombre, join(ruta.slice(0, i), 'node_modules', nombre))
       }
-      for (const fuente of ['@fontsource-variable/archivo'])
+      for (const fuente of ['@fontsource-variable/inter'])
         paquetes.set(fuente, join(process.cwd(), 'node_modules', fuente))
       const partes = [...paquetes.entries()]
         .sort(([a], [b]) => a.localeCompare(b))

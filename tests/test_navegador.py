@@ -1,4 +1,5 @@
-"""La app web en un navegador de verdad: el turno se anima, los controles cambian la flota, el barrido
+"""La app web en un navegador de verdad: el distrito 3D carga su relieve y vuela a cada sector, el proceso
+y la mantención muestran los mismos equipos, el turno se anima, los controles cambian la flota, el barrido
 corre en el navegador, los datos mal escritos se avisan sin romper nada, y «Tu mina» arma una mina desde
 cero, la guarda, la descarga (el mismo JSON que lee Python), la compara y la abre desde un enlace.
 
@@ -16,6 +17,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import threading
 import zipfile
 from pathlib import Path
@@ -71,9 +73,59 @@ def _hora(pagina) -> str:
     return pagina.locator("aside[aria-label=Despacho] p.ancha").inner_text()
 
 
-def test_el_turno_avanza_y_los_controles_cambian_la_flota(pagina, url):
+def test_el_distrito_abre_primero_y_vuela_a_cada_sector(pagina, url):
     pagina.goto(url)
-    # la app abre en el turno, con la maqueta 3D dibujada
+    # la app abre en el distrito, con el relieve dibujado
+    assert pagina.get_by_role("link", name="Distrito 3D", exact=True).get_attribute("aria-current") == "page"
+    pagina.locator("#distrito canvas").wait_for(timeout=30_000)
+    lista = pagina.get_by_role("navigation", name="Sectores del distrito")
+    assert "del plan de cobre fino" in lista.inner_text()
+    lista.get_by_role("button", name=re.compile(r"^Rajo Escondida \d")).click()
+    ficha = pagina.get_by_role("complementary", name="Ficha de Rajo Escondida").first
+    ficha.wait_for()
+    assert "PA-03" in ficha.inner_text()
+    assert "Falla" in ficha.inner_text()
+    assert "Rajo Escondida" in pagina.get_by_role("navigation", name="Dónde estás").inner_text()
+    assert pagina.evaluate("location.hash") == "#distrito/rajo-escondida"
+    # la luz cambia sin romper nada, y la vista general deselecciona
+    pagina.get_by_role("radio", name="Noche").click()
+    pagina.get_by_role("button", name="Vista general").click()
+    assert pagina.evaluate("location.hash") == "#distrito"
+
+
+def test_el_proceso_lleva_al_mismo_equipo_en_3d(pagina, url):
+    pagina.goto(f"{url}#proceso")
+    # abre con la etapa que tiene la variable fuera de rango; elegir otra cambia la ficha
+    pagina.get_by_role("button", name=re.compile("^Molienda SAG")).click()
+    assert "MS-03" in pagina.get_by_role("complementary", name="Ficha de Molienda SAG").inner_text()
+    pagina.get_by_role("button", name=re.compile("^Bolas y ciclones")).click()
+    ficha = pagina.get_by_role("complementary", name="Ficha de Bolas y ciclones")
+    assert "MB-23" in ficha.inner_text()
+    assert "fuera de rango" in ficha.inner_text()
+    ficha.get_by_role("link", name=re.compile("en el distrito 3D")).click()
+    pagina.get_by_role("complementary", name="Ficha de Concentradoras Laguna Seca y OGP1").first.wait_for(
+        timeout=30_000
+    )
+
+
+def test_la_mantencion_tiene_calendario_personas_y_costos(pagina, url):
+    pagina.goto(f"{url}#mantencion")
+    seccion = pagina.locator("#mantencion")
+    assert "Cumplimiento del preventivo" in seccion.inner_text()
+    assert "por qué se ve así" in seccion.inner_text().lower()
+    pagina.get_by_role("radio", name="Año").click()
+    assert "Septiembre" in seccion.inner_text()
+    pagina.get_by_role("tab", name="Personas").click()
+    assert "· DEMO" in seccion.inner_text()
+    pagina.get_by_role("tab", name="Costos").click()
+    assert "Costo de mantención por mes" in seccion.inner_text()
+    pagina.get_by_label("Área").select_option("mina")
+    assert "Rajo Escondida" in seccion.inner_text()
+
+
+def test_el_turno_avanza_y_los_controles_cambian_la_flota(pagina, url):
+    pagina.goto(f"{url}#turno")
+    # el turno, con la maqueta 3D dibujada
     assert pagina.get_by_role("link", name="Turno", exact=True).get_attribute("aria-current") == "page"
     pagina.locator("#simular canvas").wait_for(timeout=30_000)
     inicio = _hora(pagina)

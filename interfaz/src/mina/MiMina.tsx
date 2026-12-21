@@ -205,7 +205,7 @@ export function MiMina() {
 
 function Panel({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <section aria-label={titulo} className="rounded-lg border bg-superficie px-4 py-3.5 text-[13.5px] leading-relaxed text-tinta-suave">
+    <section aria-label={titulo} className="rounded-lg border bg-superficie sombra-suave px-4 py-3.5 text-[13.5px] leading-relaxed text-tinta-suave">
       <h3 className="mb-1.5 text-[14.5px] font-semibold text-tinta">{titulo}</h3>
       {children}
     </section>

@@ -34,7 +34,7 @@ export function Formulario({ f, cambiar }: Props) {
   }
 
   return (
-    <div className="divide-y rounded-lg border bg-superficie">
+    <div className="divide-y rounded-lg border bg-superficie sombra-suave">
       <Grupo titulo="Flota y carguío" nota="La pala tarda distinto en cada camión: escribe el tiempo más corto, el más común y el más largo.">
         <div className="flex flex-wrap gap-x-5 gap-y-3">
           {campo('camiones', 'Camiones', undefined, { ancho: 'w-16' })}

@@ -95,7 +95,7 @@ export function TablaParametros() {
   const clave = (r: Ruta) => ('costo' in r ? r.costo : `${r.campo}${r.indice ?? ''}`)
   return (
     <div>
-      <div className="overflow-x-auto rounded-lg border bg-superficie">
+      <div className="overflow-x-auto rounded-lg border bg-superficie sombra-suave">
         <table className="w-full border-collapse text-[13.5px]">
           <thead>
             <tr className="border-b text-left text-tinta-suave">

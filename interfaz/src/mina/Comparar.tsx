@@ -90,7 +90,7 @@ export function Comparar({ lista }: { lista: Guardado[] }) {
       <p className="mt-1 max-w-[70ch] text-[14px] text-tinta-tenue">
         Otra flota, otra ruta, una pala más: los dos corren los mismos turnos de azar, así que la diferencia viene del cambio y no de la suerte.
       </p>
-      <div className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border bg-superficie px-4 py-3.5">
+      <div className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border bg-superficie sombra-suave px-4 py-3.5">
         {selector('comparar-a', 'Escenario A', ka, setKa)}
         {selector('comparar-b', 'Escenario B', kb, setKb)}
         <label className="flex flex-col gap-1">
@@ -219,7 +219,7 @@ function Tabla({ r }: { r: Resultado }) {
           ? `Cada tonelada le sale ${numero(Math.abs(c.difCosto), 2)} USD ${c.difCosto < 0 ? 'más barata' : 'más cara'}.`
           : 'El costo por tonelada es prácticamente el mismo.'}
       </p>
-      <div className="mt-3 overflow-x-auto rounded-lg border bg-superficie">
+      <div className="mt-3 overflow-x-auto rounded-lg border bg-superficie sombra-suave">
         <table className="cifras w-full min-w-[620px] border-collapse text-[13.5px]">
           <thead>
             <tr className="border-b text-left text-tinta-suave">

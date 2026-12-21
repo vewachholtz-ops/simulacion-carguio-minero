@@ -1,13 +1,13 @@
-/* Tolva: gris roca con turquesa de crisocola (el mineral oxidado del cobre) para lo que se toca y lo que es dato, y
-   cobre para el mineral que va en los camiones. Archivo, ancha en los títulos como los letreros de una faena. */
+/* Tolva: papel cálido con verde crisocola (el mineral oxidado del cobre) para lo que se toca y lo que es dato, y cobre
+   para el mineral. Inter, con bordes redondeados y sombras suaves: tarjetas que flotan sobre el papel. */
 
 @import "tailwindcss";
-@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/inter/opsz.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: "Archivo Variable", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
 
   --color-fondo: var(--fondo);
   --color-superficie: var(--superficie);
@@ -24,80 +24,106 @@
   --color-cobre-tinte: var(--cobre-tinte);
   --color-falla: var(--falla);
   --color-falla-tinte: var(--falla-tinte);
+  --color-alerta: var(--alerta);
+  --color-alerta-tinte: var(--alerta-tinte);
   --color-dato: var(--dato);
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 9px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
 }
 
 :root {
-  --fondo: #eceeef;
-  --superficie: #fafbfb;
-  --hundida: #e1e4e6;
-  --tinta: #16191c;
-  --tinta-suave: #474e55;
-  --tinta-tenue: #656d74;
-  --linea: #d3d8db;
-  --acento: #0a6f78;
-  --acento-hondo: #07565d;
-  --acento-tinte: #d9eeef;
+  --fondo: #f2f0eb;
+  --superficie: #fffefb;
+  --hundida: #eae7e0;
+  --tinta: #1b201e;
+  --tinta-suave: #4a514d;
+  --tinta-tenue: #747b77;
+  --linea: #e2ddd3;
+  --acento: #0d7a70;
+  --acento-hondo: #095e57;
+  --acento-tinte: #ddf0eb;
   --sobre-acento: #ffffff;
-  --cobre: #b8561b;
-  --cobre-tinte: #f6e4d8;
-  --falla: #b3261e;
-  --falla-tinte: #f9e1df;
+  --cobre: #b55a22;
+  --cobre-tinte: #f7e7da;
+  --falla: #c03a2b;
+  --falla-tinte: #fbe6e1;
+  /* atención: ni en plan ni bajo plan */
+  --alerta: #a86a00;
+  --alerta-tinte: #f8edd5;
+  /* lo que fluye en el diagrama de proceso */
+  --flujo-mineral: #94683f;
+  --flujo-pulpa: #687f8f;
+  --flujo-concentrado: #b55a22;
+  --flujo-relave: #ab9572;
+  --flujo-agua: #2a78ad;
+  --flujo-solucion: #2b8458;
   /* gráficos (validados juntos para daltonismo) */
-  --dato: #008c9c;
-  --dato-2: #bb5a1e;
-  --contexto: #bcc3c8;
-  --grilla: #e0e4e6;
-  --eje: #c3c9cd;
+  --dato: #0f8a80;
+  --dato-2: #c0652a;
+  --contexto: #c9c4ba;
+  --grilla: #ebe7df;
+  --eje: #d0cbc1;
+  /* sombras suaves de las tarjetas */
+  --sombra: 0 1px 2px rgb(27 32 30 / 0.04), 0 8px 28px -10px rgb(27 32 30 / 0.14);
+  --sombra-alta: 0 2px 6px rgb(27 32 30 / 0.06), 0 18px 44px -12px rgb(27 32 30 / 0.22);
   /* el rajo: del borde (claro) al fondo (oscuro) */
-  --banco-0: #e4e6e5;
-  --banco-1: #d8dbda;
-  --banco-2: #cbcfcf;
-  --banco-3: #bec3c4;
-  --banco-4: #b0b6b8;
-  --banco-5: #a2a9ac;
-  --banco-6: #959ca0;
-  --cresta: #8a9296;
-  --camino: #f4efe6;
-  --terreno: #e7e5df;
+  --banco-0: #e7e5e0;
+  --banco-1: #dbd9d3;
+  --banco-2: #cfccc6;
+  --banco-3: #c2bfb9;
+  --banco-4: #b5b2ac;
+  --banco-5: #a8a59f;
+  --banco-6: #9b9892;
+  --cresta: #8e8b85;
+  --camino: #f6f1e8;
+  --terreno: #ebe8e1;
   color-scheme: light;
 }
 
 .dark {
-  --fondo: #101315;
-  --superficie: #171b1e;
-  --hundida: #20252a;
-  --tinta: #e6eaed;
-  --tinta-suave: #b4bcc2;
-  --tinta-tenue: #8d969d;
-  --linea: #2b3237;
-  --acento: #4cc2c4;
-  --acento-hondo: #86d9da;
-  --acento-tinte: #173436;
-  --sobre-acento: #071c1e;
+  --fondo: #0e1211;
+  --superficie: #161b1a;
+  --hundida: #1f2624;
+  --tinta: #e6ebe8;
+  --tinta-suave: #b2bbb6;
+  --tinta-tenue: #88928d;
+  --linea: #29312f;
+  --acento: #4cc5b8;
+  --acento-hondo: #8fe0d5;
+  --acento-tinte: #13332f;
+  --sobre-acento: #06201d;
   --cobre: #e08a50;
   --cobre-tinte: #3a2619;
   --falla: #f2776d;
   --falla-tinte: #3b1f1d;
-  --dato: #1aa0aa;
+  --alerta: #e8a34a;
+  --alerta-tinte: #3a2a14;
+  --flujo-mineral: #c49065;
+  --flujo-pulpa: #91a8b6;
+  --flujo-concentrado: #e08a50;
+  --flujo-relave: #a8957a;
+  --flujo-agua: #5ba8dc;
+  --flujo-solucion: #55bb88;
+  --dato: #2fb0a4;
   --dato-2: #d9773b;
-  --contexto: #3f474d;
-  --grilla: #252b30;
-  --eje: #3a4248;
-  --banco-0: #262b2f;
-  --banco-1: #2b3135;
-  --banco-2: #31373b;
-  --banco-3: #373e43;
-  --banco-4: #3e454a;
-  --banco-5: #454d52;
-  --banco-6: #4d555b;
-  --cresta: #5d666c;
+  --contexto: #3f4845;
+  --grilla: #232a28;
+  --eje: #38413e;
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -12px rgb(0 0 0 / 0.55);
+  --sombra-alta: 0 2px 8px rgb(0 0 0 / 0.35), 0 22px 50px -14px rgb(0 0 0 / 0.7);
+  --banco-0: #262b2a;
+  --banco-1: #2b3130;
+  --banco-2: #313736;
+  --banco-3: #373e3c;
+  --banco-4: #3e4543;
+  --banco-5: #454d4b;
+  --banco-6: #4d5553;
+  --cresta: #5d6664;
   --camino: #5b5247;
-  --terreno: #1c2023;
+  --terreno: #1c201f;
   color-scheme: dark;
 }
 
@@ -111,6 +137,7 @@
     font-family: var(--font-sans);
     font-size: 15px;
     line-height: 1.55;
+    font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible {
@@ -127,12 +154,21 @@
   }
 }
 
-/* Archivo ancha para títulos y letreros; angosta para cifras que tienen que caber */
+/* títulos: más peso y menos espacio entre letras; cifras que tienen que caber: un poco más juntas */
 .ancha {
-  font-stretch: 125%;
+  font-weight: 700;
+  letter-spacing: -0.022em;
 }
 .angosta {
-  font-stretch: 87.5%;
+  letter-spacing: -0.02em;
+}
+
+/* las tarjetas flotan sobre el papel */
+@utility sombra-suave {
+  box-shadow: var(--sombra);
+}
+@utility sombra-alta {
+  box-shadow: var(--sombra-alta);
 }
 .cifras {
   font-variant-numeric: tabular-nums;
@@ -151,6 +187,16 @@
 /* el control deslizante del turno y de la flota */
 input[type="range"] {
   accent-color: var(--acento);
+}
+
+/* el diagrama de proceso: los trazos que avanzan en el sentido del flujo */
+@keyframes avanza {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+.flujo-animado {
+  animation: avanza 1.1s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -77,7 +77,7 @@ export function Simulador() {
   const opcionesPalas = Array.from({ length: Math.max(3, p.palas) }, (_, i) => String(i + 1))
 
   return (
-    <div ref={panel} className="overflow-hidden rounded-lg border bg-superficie shadow-[0_1px_0_var(--linea)]">
+    <div ref={panel} className="overflow-hidden rounded-lg border bg-superficie sombra-suave">
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 border-b xl:border-r xl:border-b-0">
           <div className="h-[clamp(18rem,60vw,40rem)]">
