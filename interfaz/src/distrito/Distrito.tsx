@@ -137,12 +137,14 @@ export function Distrito() {
     elegido && (deEquipo ? <FichaEquipo e={deEquipo} s={elegido} alVolver={() => ir(elegido.def.id, null)} alCerrar={cerrar} alSeguir={seguir} className={className} /> : <Ficha s={elegido} modo={modo} alCerrar={cerrar} alElegirEquipo={elegirEquipo} className={className} />)
 
   return (
-    <div className="lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[34rem] lg:grid-cols-[19rem_minmax(0,1fr)]">
+    <div className="lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[34rem] lg:grid-cols-[19rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       {/* la lista va dos veces (al costado o abajo, según el ancho): el título, una sola */}
       <h1 id="distrito-titulo" className="sr-only">
         Minera Escondida, gemelo 3D
       </h1>
-      <Lista d={d} modo={modo} seleccion={seleccion} alElegir={elegir} className="hidden border-r lg:block" />
+      {/* en una pantalla mediana la ficha no cabe sobre el 3D: toma el lugar de la lista, y al cerrarla la lista vuelve */}
+      <Lista d={d} modo={modo} seleccion={seleccion} alElegir={elegir} className={cn('hidden border-r', elegido && parada === null ? 'xl:block' : 'lg:block')} />
+      {parada === null && ficha('m-3 hidden min-h-0 lg:flex xl:hidden')}
 
       <div className="relative h-[calc(100dvh-7.4rem)] min-h-[30rem] overflow-hidden lg:h-auto lg:min-h-0" data-escenario style={{ background: FONDOS[luz] }}>
         <Escenario3D
@@ -260,7 +262,7 @@ export function Distrito() {
         </p>
       </div>
 
-      <div className="space-y-3 p-3 xl:hidden">{parada === null && ficha('')}</div>
+      <div className="space-y-3 p-3 lg:hidden">{parada === null && ficha('')}</div>
       <Lista d={d} modo={modo} seleccion={seleccion} alElegir={(id) => (elegir(id), scrollTo({ top: 0, behavior: 'smooth' }))} className="border-t lg:hidden" />
       {acerca && <Acerca alCerrar={() => setAcerca(false)} />}
     </div>

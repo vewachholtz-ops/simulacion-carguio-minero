@@ -151,6 +151,20 @@ def test_el_modo_mantencion_cambia_lo_que_dice_cada_sector(gemelo, url):
     _dice(lista.get_by_role("button", name=re.compile("^Rajo Escondida 1 falla")), "1 falla")
 
 
+def test_en_una_pantalla_mediana_la_ficha_no_tapa_el_3d(gemelo, url):
+    gemelo.set_viewport_size({"width": 1100, "height": 760})
+    gemelo.goto(f"{url}#distrito/chancado/CH-01")
+    _ficha(gemelo, "Chancador 1").wait_for()
+    # la ficha va al costado, en el lugar de la lista, y el 3D conserva todo el alto
+    escena = gemelo.locator("[data-escenario]").bounding_box()
+    ficha = _ficha(gemelo, "Chancador 1").bounding_box()
+    assert escena["height"] > 600 and escena["width"] > 700
+    assert ficha["x"] + ficha["width"] <= escena["x"]
+    # al cerrarla vuelve la lista
+    gemelo.get_by_role("button", name="Cerrar la ficha").click()
+    gemelo.get_by_role("navigation", name="Sectores del distrito").wait_for()
+
+
 def test_se_viaja_al_puerto_y_se_vuelve(gemelo, url):
     gemelo.goto(f"{url}#distrito/puerto-coloso/CB-01")
     _escena(gemelo)

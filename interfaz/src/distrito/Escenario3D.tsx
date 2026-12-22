@@ -432,7 +432,7 @@ export function Escenario3D({
         onPointerLeave={() => setBajoCursor(null)}
       />
       {estado === 'listo' && (
-        <div data-tapa title="El norte" className="absolute top-28 left-3 hidden size-9 sm:grid place-items-center rounded-full border bg-superficie/92 backdrop-blur lg:top-[6.4rem]">
+        <div data-tapa title="El norte" className="absolute top-28 left-3 hidden size-9 sm:grid place-items-center rounded-full border bg-superficie/92 backdrop-blur lg:top-[8.6rem] xl:top-[6.4rem]">
           <div ref={brujula} className="flex flex-col items-center leading-none text-tinta">
             <svg viewBox="0 0 10 9" className="h-2 w-2.5 fill-falla" aria-hidden>
               <path d="M5 0 10 9 5 7 0 9z" />
