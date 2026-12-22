@@ -4,14 +4,15 @@ import { NB, numero } from '../lib/formato'
 import { type Area, CORRIENTES, type Corriente, equipoEn, ETAPA, ETAPAS_PROCESO, type Etapa, lectura, TRAMOS, type Tramo } from './datos'
 import { COLOR_CORRIENTE, SimboloEtapa } from './simbolos'
 
-export const ANCHO = 1240
-export const ALTO = 700
-/** La mitad del ancho y del alto de la caja de cada etapa (símbolo y rótulos). */
+export type Caja = [x: number, y: number, w: number, h: number]
+/** El dibujo entero, con aire en los bordes. */
+export const COMPLETA: Caja = [-17, 32, 1269, 674]
+const [, , ANCHO, ALTO] = COMPLETA
+/** La mitad del ancho y del alto del símbolo de cada etapa. */
 const MEDIO_X = 58
 const MEDIO_Y = 44
-
-export type Caja = [x: number, y: number, w: number, h: number]
-export const COMPLETA: Caja = [0, 0, ANCHO, ALTO]
+/** Hasta dónde llega la tarjeta desde el centro de la etapa: a los lados, arriba y abajo (donde va el nombre). */
+const TARJETA = { x: MEDIO_X + 6, arriba: MEDIO_Y + 6, abajo: MEDIO_Y + 40 }
 
 /** La parte del diagrama que ocupa un área, con aire alrededor y las proporciones del dibujo. */
 export function cajaDe(area: Area): Caja {
@@ -37,16 +38,16 @@ export function Diagrama({ caja, h, elegida, alElegir }: { caja: Caja; h: number
 
       {/* las dos zonas: la faena en la cordillera y la costa */}
       <g className="text-tinta-tenue">
-        <rect x="10" y="44" width="1220" height="396" rx="10" fill="var(--fondo)" fillOpacity={0.5} stroke="var(--linea)" />
-        <text x="24" y="66" fontSize="12" fontWeight="600" letterSpacing="1.4" fill="currentColor">
+        <rect x="-5" y="44" width="1245" height="410" rx="12" fill="var(--fondo)" fillOpacity={0.5} stroke="var(--linea)" />
+        <text x="12" y="67" fontSize="12" fontWeight="600" letterSpacing="1.4" fill="currentColor">
           FAENA ESCONDIDA · 3.100 M S. N. M.
         </text>
-        <rect x="10" y="466" width="680" height="226" rx="10" fill="var(--fondo)" fillOpacity={0.5} stroke="var(--linea)" />
-        <text x="98" y="488" fontSize="12" fontWeight="600" letterSpacing="1.4" fill="currentColor">
+        <rect x="-5" y="474" width="695" height="220" rx="12" fill="var(--fondo)" fillOpacity={0.5} stroke="var(--linea)" />
+        <text x="94" y="497" fontSize="12" fontWeight="600" letterSpacing="1.4" fill="currentColor">
           ÓXIDOS Y BAJA LEY · CÁTODOS
         </text>
-        <rect x="790" y="466" width="440" height="226" rx="10" fill="var(--acento-tinte)" fillOpacity={0.35} stroke="var(--linea)" />
-        <text x="806" y="488" fontSize="12" fontWeight="600" letterSpacing="1.4" fill="currentColor">
+        <rect x="790" y="474" width="450" height="220" rx="12" fill="var(--acento-tinte)" fillOpacity={0.35} stroke="var(--linea)" />
+        <text x="806" y="497" fontSize="12" fontWeight="600" letterSpacing="1.4" fill="currentColor">
           COSTA · ANTOFAGASTA
         </text>
       </g>
@@ -67,14 +68,15 @@ export function Diagrama({ caja, h, elegida, alElegir }: { caja: Caja; h: number
 /** El trazado de un flujo: sale por el lado de la etapa que mira hacia donde va y entra por el que mira de donde viene. */
 function trazado(t: Tramo, a: Etapa, b: Etapa) {
   const puntos: [number, number][] = [[a.x, a.y], ...(t.por ?? []), [b.x, b.y]]
-  const borde = (desde: [number, number], hacia: [number, number]): [number, number] => {
+  const borde = (desde: [number, number], hacia: [number, number], aire: number): [number, number] => {
     const dx = hacia[0] - desde[0]
     const dy = hacia[1] - desde[1]
-    if (Math.abs(dx) >= Math.abs(dy)) return [desde[0] + Math.sign(dx) * MEDIO_X, desde[1]]
-    return [desde[0], desde[1] + Math.sign(dy) * (dy > 0 ? MEDIO_Y + 34 : MEDIO_Y)]
+    if (Math.abs(dx) >= Math.abs(dy)) return [desde[0] + Math.sign(dx) * (TARJETA.x + aire), desde[1]]
+    return [desde[0], desde[1] + Math.sign(dy) * ((dy > 0 ? TARJETA.abajo : TARJETA.arriba) + aire)]
   }
-  puntos[0] = borde(puntos[0], puntos[1])
-  puntos[puntos.length - 1] = borde(puntos[puntos.length - 1], puntos[puntos.length - 2])
+  puntos[0] = borde(puntos[0], puntos[1], 0)
+  // la punta de la flecha termina justo antes de la tarjeta: si no, queda tapada
+  puntos[puntos.length - 1] = borde(puntos[puntos.length - 1], puntos[puntos.length - 2], 4)
   return puntos
 }
 
@@ -98,8 +100,10 @@ function Flujo({ t, a, b }: { t: Tramo; a: Etapa; b: Etapa }) {
   return (
     <g>
       <path d={d} fill="none" stroke={color} strokeWidth={4} strokeOpacity={0.28} strokeLinejoin="round" />
-      <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" markerEnd={`url(#flecha-${t.corriente})`} />
+      <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
       <path d={d} fill="none" stroke="var(--superficie)" strokeWidth={2} strokeDasharray="4 8" className="flujo-animado" />
+      {/* la flecha, encima: si no, los trazos que avanzan la cortan */}
+      <path d={d} fill="none" stroke="none" strokeWidth={2} markerEnd={`url(#flecha-${t.corriente})`} />
       {t.rotulo && (
         <text
           x={vertical ? mx + 8 : mx}
@@ -146,10 +150,10 @@ function Nodo({ e, h, elegida, alElegir }: { e: Etapa; h: number; elegida: boole
       }}
     >
       <rect
-        x={-MEDIO_X - 6}
-        y={-MEDIO_Y - 6}
-        width={(MEDIO_X + 6) * 2}
-        height={MEDIO_Y * 2 + 46}
+        x={-TARJETA.x}
+        y={-TARJETA.arriba}
+        width={TARJETA.x * 2}
+        height={TARJETA.arriba + TARJETA.abajo}
         rx={10}
         fill={elegida ? 'var(--acento-tinte)' : 'var(--superficie)'}
         stroke={elegida ? 'var(--acento)' : 'var(--linea)'}
@@ -166,7 +170,7 @@ function Nodo({ e, h, elegida, alElegir }: { e: Etapa; h: number; elegida: boole
           </text>
         </g>
       )}
-      <text y={MEDIO_Y + 6} textAnchor="middle" fontSize="14" fontWeight="650" fill="var(--tinta)">
+      <text y={MEDIO_Y + 6} textAnchor="middle" fontSize="13" fontWeight="650" fill="var(--tinta)">
         {e.corto}
       </text>
       {principal && (

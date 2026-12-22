@@ -3,6 +3,7 @@
 // los mismos códigos y estados, que en el distrito 3D: se leen de DISTRITO. Cuando algo se sale de rango es por una novedad
 // de un equipo, y parte a la hora en que empezó esa novedad: así la línea de tiempo cuenta una sola historia.
 import { CORTE, DISTRITO, type Equipo, type EstadoEquipo, NOVEDADES } from '../distrito/demo'
+import { pegar } from '../lib/formato'
 import { Flujo } from '../modelo/azar'
 
 export type Area = 'mina' | 'molienda' | 'flotacion' | 'relaves' | 'oxidos' | 'puerto'
@@ -296,7 +297,7 @@ const ETAPAS: DefEtapa[] = [
     corto: 'Agua desalada',
     area: 'puerto',
     simbolo: 'agua',
-    x: 980,
+    x: 990,
     y: 575,
     sector: 'puerto-coloso',
     descripcion: 'La desaladora de Coloso le quita la sal al agua de mar, y las bombas la suben unos 170 km hasta la mina.',
@@ -363,7 +364,7 @@ export const TRAMOS: Tramo[] = [
   { desde: 'flotacion', hasta: 'espesador-rel', corriente: 'relave' },
   { desde: 'espesador-rel', hasta: 'tranque', corriente: 'relave' },
   { desde: 'tranque', hasta: 'sag', corriente: 'agua', por: [[540, 360]], rotulo: 'agua recuperada' },
-  { desde: 'agua', hasta: 'ciclones', corriente: 'agua', por: [[980, 456], [768, 456], [768, 272], [695, 272]] },
+  { desde: 'agua', hasta: 'ciclones', corriente: 'agua', por: [[990, 464], [750, 464], [750, 272], [695, 272]] },
   { desde: 'rajos', hasta: 'pilas', corriente: 'mineral', por: [[75, 575]], rotulo: 'óxido y baja ley' },
   { desde: 'pilas', hasta: 'sx', corriente: 'solucion' },
   { desde: 'sx', hasta: 'ew', corriente: 'solucion' },
@@ -468,6 +469,7 @@ export const ETAPAS_PROCESO: Etapa[] = ETAPAS.map(({ codigos, variables, ...e })
   const azar = new Flujo(2026, `proceso-${e.id}`)
   return {
     ...e,
+    descripcion: pegar(e.descripcion),
     equipos: codigos.map((c) => EQUIPO.get(c)).filter((x): x is Equipo => !!x),
     variables: variables.map((v) => variable(v, azar)),
   }

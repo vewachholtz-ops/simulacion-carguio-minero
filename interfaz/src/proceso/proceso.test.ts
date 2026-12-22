@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { EQUIPO, NOVEDADES } from '../distrito/demo'
 import { CAUSAS, CORRIENTES, desdeHora, equipoEn, ETAPA, ETAPA_DE, ETAPAS_PROCESO, HORA_CORTE, lectura, momento, TRAMOS } from './datos'
-import { MEDIDA, PLANO_DE, PLANOS } from './planos'
+import { camino, MEDIDA, PLANO_DE, PLANOS, type Punto } from './planos'
 
 describe('etapas y variables', () => {
   it('cada tramo une dos etapas y cada equipo está en una sola', () => {
@@ -104,6 +104,50 @@ describe('planos por área', () => {
           expect(montadas, `${p.area}: ${a.n.id} y ${b.n.id}`).toBe(false)
         }),
       )
+    }
+  })
+
+  /** Los tramos rectos de cada flujo de un plano. */
+  const tramos = (p: (typeof PLANOS)[number]) => {
+    const nodo = new Map(p.nodos.map((n) => [n.id, n]))
+    return p.flujos.map((f) => {
+      const puntos = camino(f, nodo.get(f.de)!, nodo.get(f.a)!)
+      return { f, rectas: puntos.slice(1).map((b, i): [Punto, Punto] => [puntos[i], b]) }
+    })
+  }
+
+  it('ninguna cañería pasa por encima de un nombre ni de su lectura', () => {
+    for (const p of PLANOS) {
+      const nombres = p.nodos
+        .filter((n) => n.pieza !== 'puerta')
+        .map((n) => {
+          const [mx, my] = MEDIDA[n.pieza].map((v) => v * (n.escala ?? 1))
+          const texto = (n.codigo ? EQUIPO.get(n.codigo)!.corto.replace('Perforadora', 'Perf.') : n.texto) ?? ''
+          const letra = mx < 32 ? 11 : 12.5
+          const medio = texto.length * letra * 0.27
+          const base = n.y + (n.arriba ? -my - 7 : my + 14)
+          return { id: n.id, x: [n.x - medio, n.x + medio], y: [base - letra * 0.75, base + (n.lee && !n.arriba ? 17 : 2)] }
+        })
+      for (const { f, rectas } of tramos(p))
+        for (const [a, b] of rectas)
+          for (const r of nombres) {
+            const cruza = Math.min(a[0], b[0]) < r.x[1] && Math.max(a[0], b[0]) > r.x[0] && Math.min(a[1], b[1]) < r.y[1] && Math.max(a[1], b[1]) > r.y[0]
+            expect(cruza, `${p.area}: ${f.de} → ${f.a} sobre ${r.id}`).toBe(false)
+          }
+    }
+  })
+
+  it('lo que se separa o se junta lo hace sobre otra cañería de lo mismo', () => {
+    for (const p of PLANOS) {
+      const todos = tramos(p)
+      for (const { f } of todos)
+        for (const q of [f.desde, f.hasta]) {
+          if (!q) continue
+          const sobre = todos.some(
+            (o) => o.f !== f && o.f.c === f.c && o.rectas.some(([a, b]) => Math.abs(Math.hypot(q[0] - a[0], q[1] - a[1]) + Math.hypot(b[0] - q[0], b[1] - q[1]) - Math.hypot(b[0] - a[0], b[1] - a[1])) < 0.01),
+          )
+          expect(sobre, `${p.area}: ${f.de} → ${f.a} en ${q}`).toBe(true)
+        }
     }
   })
 })

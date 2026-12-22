@@ -151,7 +151,8 @@ function Ducto() {
       <path d="M-50 -20 C-20 -20 -20 20 10 20 L50 20" fill="none" {...trazo} />
       <circle cx="-50" cy="-20" r="5" {...papel} />
       <circle cx="50" cy="20" r="5" {...papel} />
-      <path d="M-30 -32 L-6 -32 M-30 -32 l5 -3 M-30 -32 l5 3" {...trazo} />
+      {/* hacia dónde baja: de la mina a la costa */}
+      <path d="M8 -26 L26 -4 M26 -4 l-1.5 -7.5 M26 -4 l-7.3 -2" fill="none" {...trazo} />
     </g>
   )
 }

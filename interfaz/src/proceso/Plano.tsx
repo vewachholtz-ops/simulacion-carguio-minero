@@ -6,10 +6,9 @@ import { NB, numero } from '../lib/formato'
 import { cn } from '../lib/utiles'
 import { type Corriente, equipoEn, ETAPA, lectura } from './datos'
 import { DibujoPieza } from './piezas'
-import { BORDE_ALTO, type FlujoPlano, type Lado, MEDIDA, type NodoPlano, type Plano } from './planos'
+import { camino, type FlujoPlano, MEDIDA, type NodoPlano, type Plano, type Punto } from './planos'
 import { COLOR_CORRIENTE } from './simbolos'
 
-type P = [number, number]
 export const ANCHO_PLANO = 1240
 
 /** Cómo se dibuja cada corriente: el grosor de la cañería y el trazo que avanza por dentro. */
@@ -22,26 +21,26 @@ const TRAZO: Record<Corriente, { grueso: number; ancho: number; guion: string; p
   solucion: { grueso: 4.5, ancho: 2.2, guion: '6 6' },
 }
 
-function lado(n: NodoPlano, l: Lado, corre: number): P {
-  const e = n.escala ?? 1
-  const [mx, my] = MEDIDA[n.pieza].map((v) => (v ? v * e + 4 : 0))
-  if (l === 'i') return [n.x - mx, n.y + corre]
-  if (l === 'd') return [n.x + mx, n.y + corre]
-  return [n.x + corre, n.y + (l === 'a' ? -(BORDE_ALTO[n.pieza] ?? my) : my)]
+/** El mismo camino, sin sus primeros tantos puntos de largo. */
+function recortar(p: Punto[], cuanto: number): Punto[] {
+  for (let i = 0; i < p.length - 1; i++) {
+    const [a, b] = [p[i], p[i + 1]]
+    const largo = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (largo > cuanto) return [[a[0] + ((b[0] - a[0]) / largo) * cuanto, a[1] + ((b[1] - a[1]) / largo) * cuanto], ...p.slice(i + 1)]
+    cuanto -= largo
+  }
+  return p
 }
 
-function camino(f: FlujoPlano, de: NodoPlano, a: NodoPlano): P[] {
-  const [s, e] = f.lados ?? ['d', 'i']
-  const ini = lado(de, s, f.corre?.[0] ?? 0)
-  const fin = lado(a, e, f.corre?.[1] ?? 0)
-  if (f.por) return [ini, ...f.por, fin]
-  if (Math.abs(ini[0] - fin[0]) < 1 || Math.abs(ini[1] - fin[1]) < 1) return [ini, fin]
-  const mx = (ini[0] + fin[0]) / 2
-  return [ini, [mx, ini[1]], [mx, fin[1]], fin]
+/** Lo que una cañería comparte con otra donde se juntan o se separan: ahí el trazo que avanza es de una sola. */
+const COMPARTIDO = 21
+function sinCompartir(f: FlujoPlano, p: Punto[]): Punto[] {
+  const q = f.desde ? recortar(p, COMPARTIDO) : p
+  return f.hasta ? recortar([...q].reverse(), COMPARTIDO).reverse() : q
 }
 
 /** Un trazo de puntos con las esquinas redondeadas. */
-function redondo(p: P[], r = 9) {
+function redondo(p: Punto[], r = 9) {
   let d = `M${p[0].join(' ')}`
   for (let i = 1; i < p.length - 1; i++) {
     const [a, b, c] = [p[i - 1], p[i], p[i + 1]]
@@ -86,12 +85,13 @@ export function DibujoPlano({ plano, h, elegido, alElegir }: { plano: Plano; h: 
         const t = TRAZO[f.c]
         const color = COLOR_CORRIENTE[f.c]
         const quieto = parado(f.de) || parado(f.a)
-        const medio: P = f.en ?? [(p[0][0] + p[p.length - 1][0]) / 2, (p[0][1] + p[p.length - 1][1]) / 2 - 9]
+        const medio: Punto = f.en ?? [(p[0][0] + p[p.length - 1][0]) / 2, (p[0][1] + p[p.length - 1][1]) / 2 - 9]
         return (
           <g key={i} opacity={quieto ? 0.32 : 1} className="transition-opacity duration-500">
             <path d={d} fill="none" stroke={color} strokeWidth={t.grueso} strokeOpacity={0.2} strokeLinejoin="round" />
-            <path d={d} fill="none" stroke={color} strokeWidth={t.ancho} strokeDasharray={t.guion} strokeLinecap={t.punta} strokeLinejoin="round" className={cn('flujo-animado', quieto && 'quieto')} />
-            <path d={d} fill="none" stroke="none" strokeWidth={2} markerEnd={`url(#punta-${f.c})`} />
+            <path d={redondo(sinCompartir(f, p))} fill="none" stroke={color} strokeWidth={t.ancho} strokeDasharray={t.guion} strokeLinecap={t.punta} strokeLinejoin="round" className={cn('flujo-animado', quieto && 'quieto')} />
+            {/* la que se junta con otra no lleva flecha: la flecha es de la que llega */}
+            {!f.hasta && <path d={d} fill="none" stroke="none" strokeWidth={2} markerEnd={`url(#punta-${f.c})`} />}
             {f.texto && (
               <text x={medio[0]} y={medio[1]} fontSize="11.5" textAnchor="middle" fill={color} fontWeight={600} stroke="var(--superficie)" strokeWidth={3.5} paintOrder="stroke">
                 {f.texto}

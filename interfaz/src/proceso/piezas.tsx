@@ -15,7 +15,8 @@ const olas = (x0: number, x1: number, y: number) => {
 
 /** Un tambor acostado con su carga; las rayas del casco avanzan: se ve que gira. */
 function Tambor({ mx, my }: { mx: number; my: number }) {
-  const id = `t${mx}`
+  // el molino SAG y los de bolas son igual de largos, pero no igual de altos: cada uno se recorta con lo suyo
+  const id = `tambor-${mx}-${my}`
   return (
     <g>
       <rect x={-mx} y={-my} width={mx * 2} height={my * 2} rx={my * 0.34} {...P} />
