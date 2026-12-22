@@ -102,7 +102,9 @@ export function App() {
             ) : (
               <a href="#turno" title="Simular un turno de palas y camiones, y calcular cuántos convienen" className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-superficie px-3 text-[13px] font-medium whitespace-nowrap hover:bg-hundida">
                 <Truck className="size-3.5 text-acento" aria-hidden />
-                Simulador <span className="hidden xl:inline">de carguío</span>
+                <span>
+                  Simulador<span className="hidden xl:inline"> de carguío</span>
+                </span>
               </a>
             )}
             <SelectorTema />
@@ -112,7 +114,7 @@ export function App() {
             </a>
           </div>
         </div>
-        <div className="overflow-x-auto px-4 pb-2.5 lg:hidden">
+        <div className="overflow-x-auto px-4 pb-2.5 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden">
           <Pestanas vista={vista} className="inline-flex" />
         </div>
       </header>

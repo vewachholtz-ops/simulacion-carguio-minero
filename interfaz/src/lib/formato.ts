@@ -5,6 +5,8 @@ export const NB = ' '
 export function numero(n: number, decimales = 0) {
   return n.toLocaleString('es-CL', { minimumFractionDigits: decimales, maximumFractionDigits: decimales })
 }
+/** Lo mismo dentro de un texto: pega cada cifra a su unidad («170 km», «90 %»). */
+export const pegar = (texto: string) => texto.replace(/(\d) (?=%|(?:km|m|cm|t|kt)(?!\p{L}))/gu, `$1${NB}`)
 export const pct = (fraccion: number, decimales = 0) => `${numero(fraccion * 100, decimales)}${NB}%`
 export const th = (n: number) => `${numero(n)}${NB}t/h`
 export const usdT = (n: number) => `${numero(n, 2)}${NB}USD/t`

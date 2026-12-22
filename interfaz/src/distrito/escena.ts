@@ -152,6 +152,8 @@ export class EscenaDistrito {
   private reloj = 0
   private relojEquipos = 0
   private lentos = 0
+  /** Cuántas veces más se prueba a mover los equipos, si alguna vez se detuvieron por lentos. */
+  private intentos = 3
   private aLaVista = true
   private mirador: IntersectionObserver
   private vuelo: { desde: THREE.Spherical; hacia: THREE.Spherical; t0: THREE.Vector3; t1: THREE.Vector3; inicio: number; dura: number; sol0: number } | null = null
@@ -198,7 +200,8 @@ export class EscenaDistrito {
 
     this.camara = new THREE.PerspectiveCamera(34, 1, 25, 400_000)
     this.controles = new OrbitControls(this.camara, this.lienzo)
-    this.controles.enableDamping = true
+    // al soltar, la cámara frena de a poco; con «menos movimiento» se detiene ahí mismo
+    this.controles.enableDamping = !this.menosMovimiento
     this.controles.dampingFactor = 0.09
     this.controles.screenSpacePanning = false
     this.controles.minDistance = 22
@@ -213,6 +216,7 @@ export class EscenaDistrito {
     this.controles.addEventListener('start', () => {
       this.vuelo = null
       this.deriva = 0
+      this.reintentar()
     })
 
     this.sol.castShadow = true
@@ -386,6 +390,7 @@ export class EscenaDistrito {
   private volar(objetivo: THREE.Vector3, hacia: THREE.Spherical, dura: number, animar = true) {
     this.siguiendo = -1
     this.deriva = 0
+    this.reintentar()
     if (!animar || this.menosMovimiento) {
       this.vuelo = null
       this.controles.target.copy(objetivo)
@@ -466,7 +471,7 @@ export class EscenaDistrito {
     const escala = new THREE.Vector3().setFromMatrixScale(e.matriz).x
     const objetivo = e.centro.clone().applyMatrix4(e.matriz)
     const theta = e.giro + v.azimut * RAD
-    const d = v.distancia * escala * Math.max(1, ASPECTO_FICHA / this.aspectoLibre())
+    const d = this.distanciaDe(e)
     this.solPedido = this.solPara(theta, objetivo)
     const lejos = this.controles.getDistance()
     this.volar(objetivo, this.despejada(objetivo, new THREE.Spherical(d, (90 - v.altura) * RAD, theta)), lejos > 4000 ? 2600 : 1700)
@@ -629,6 +634,7 @@ export class EscenaDistrito {
     if (this.marco) {
       this.grupo.remove(this.marco)
       this.marco.geometry.dispose()
+      ;(this.marco.material as THREE.Material).dispose()
       this.marco = null
     }
     if (e) {
@@ -650,9 +656,26 @@ export class EscenaDistrito {
       geo.applyMatrix4(e.matriz)
       this.marco = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#7fe6d6', transparent: true, opacity: 0.95, toneMapped: false }))
       this.marco.renderOrder = 3
+      this.marco.userData = { centro: e.centro.clone().applyMatrix4(e.matriz), cerca: this.distanciaDe(e) }
       this.grupo.add(this.marco)
     }
     this.ensuciar()
+  }
+
+  /** El marco guía mientras se llega. De cerca sobra: sus esquinas se verían como rayas sueltas alrededor del equipo. */
+  private ajustarMarco() {
+    if (!this.marco) return
+    const { centro, cerca } = this.marco.userData as { centro: THREE.Vector3; cerca: number }
+    const ver = THREE.MathUtils.smoothstep(this.camara.position.distanceTo(centro), cerca * 1.4, cerca * 2.4)
+    this.marco.visible = ver > 0.01
+    ;(this.marco.material as THREE.LineBasicMaterial).opacity = 0.95 * ver
+  }
+
+  /** Desde cuán lejos se mira un equipo para que quepa entero en lo que la pantalla deja libre. */
+  private distanciaDe(e: EquipoPuesto) {
+    const escala = new THREE.Vector3().setFromMatrixScale(e.matriz).x
+    const vista = e.modelo?.vista.distancia ?? e.tamano.length() * 1.5
+    return vista * escala * Math.max(1, ASPECTO_FICHA / this.aspectoLibre())
   }
 
   /** Qué hay en un punto de la pantalla (en píxeles desde la esquina del lienzo). */
@@ -783,6 +806,7 @@ export class EscenaDistrito {
     this.sobreElSuelo()
     this.ajustarPlanos()
     this.ponerBruma()
+    this.ajustarMarco()
     const trabajo = this.detallar(dt)
     if (!volando && !this.sombraVigente()) this.sombrear()
     this.ultimo = ahora
@@ -844,6 +868,15 @@ export class EscenaDistrito {
     if (ms > 1500) return
     this.lentos = ms > 85 ? this.lentos + 1 : Math.max(0, this.lentos - 1)
     if (this.lentos >= 10) this.quietos = true
+  }
+
+  /** Si los equipos se habían detenido por lentos, se prueba de nuevo cuando la persona mueve algo: puede haber sido pasajero,
+   * como una ventana tapada u otro programa ocupando la tarjeta de video. */
+  private reintentar() {
+    if (!this.quietos || this.menosMovimiento || !this.intentos) return
+    this.intentos--
+    this.lentos = 0
+    this.quietos = false
   }
 
   /** Algo cambió: dibujar el próximo cuadro aunque los equipos no lo pidan. */

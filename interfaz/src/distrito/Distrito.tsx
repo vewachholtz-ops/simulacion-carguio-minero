@@ -137,7 +137,7 @@ export function Distrito() {
     elegido && (deEquipo ? <FichaEquipo e={deEquipo} s={elegido} alVolver={() => ir(elegido.def.id, null)} alCerrar={cerrar} alSeguir={seguir} className={className} /> : <Ficha s={elegido} modo={modo} alCerrar={cerrar} alElegirEquipo={elegirEquipo} className={className} />)
 
   return (
-    <div className="lg:grid lg:h-[calc(100dvh-4rem)] lg:min-h-[34rem] lg:grid-cols-[19rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+    <div className="lg:grid lg:h-[calc(100dvh-4rem-1px)] lg:min-h-[34rem] lg:grid-cols-[19rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       {/* la lista va dos veces (al costado o abajo, según el ancho): el título, una sola */}
       <h1 id="distrito-titulo" className="sr-only">
         Minera Escondida, gemelo 3D
@@ -435,7 +435,7 @@ function TarjetaSector({ s, modo, elegido, alElegir }: { s: SectorDemo; modo: Mo
           {modo === 'produccion' ? (
             <>
               <Punto color={color} className="size-1.5" />
-              {ESTADOS[k.estado].texto}
+              <span className="shrink-0">{ESTADOS[k.estado].texto}</span>
               {conNovedad[0] && <span className="truncate text-tinta-tenue">· {conNovedad[0].corto}</span>}
             </>
           ) : (

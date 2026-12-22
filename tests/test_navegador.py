@@ -82,8 +82,9 @@ def pagina(navegador):
 
 @pytest.fixture
 def gemelo(navegador):
-    # sin tarjeta gráfica cada cuadro cuesta: con menos movimiento, la cámara salta en vez de volar
-    yield from _abrir(navegador, paciencia=PACIENCIA, reduced_motion="reduce")
+    # sin tarjeta gráfica cada cuadro cuesta: con menos movimiento la cámara salta en vez de volar, y a media
+    # resolución hay cuatro veces menos puntos que pintar
+    yield from _abrir(navegador, paciencia=PACIENCIA, reduced_motion="reduce", device_scale_factor=0.5)
 
 
 def _hora(pagina) -> str:
@@ -151,6 +152,36 @@ def test_el_modo_mantencion_cambia_lo_que_dice_cada_sector(gemelo, url):
     _dice(lista.get_by_role("button", name=re.compile("^Rajo Escondida 1 falla")), "1 falla")
 
 
+def test_la_camara_tambien_se_mueve_desde_una_etiqueta(gemelo, url):
+    # una ventana chica: sin tarjeta gráfica se dibuja en la mitad del tiempo
+    gemelo.set_viewport_size({"width": 1024, "height": 560})
+    gemelo.goto(url)
+    _escena(gemelo)
+    a_la_vista = '[data-escenario] button[style*="visibility: visible"]'
+    etiqueta = gemelo.locator(f"{a_la_vista} > span:last-child").first
+    etiqueta.wait_for()
+    caja = etiqueta.bounding_box()
+    x, y = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+    # la rueda acerca: las etiquetas se separan
+    lugares = f"[...document.querySelectorAll('{a_la_vista}')].map((b) => b.style.transform).join()"
+    antes = gemelo.evaluate(lugares)
+    gemelo.mouse.move(x, y)
+    gemelo.mouse.wheel(0, -300)
+    gemelo.wait_for_function(f"(antes) => {lugares} !== antes", arg=antes)
+    # arrastrar gira: la brújula se mueve, y no cuenta como tocar la etiqueta
+    brujula = gemelo.get_by_title("El norte").locator("> div")
+    norte = brujula.get_attribute("style")
+    gemelo.mouse.move(x, y)
+    gemelo.mouse.down()
+    gemelo.mouse.move(x + 60, y + 10, steps=2)
+    gemelo.mouse.up()
+    playwright.expect(brujula).not_to_have_attribute("style", norte, timeout=PACIENCIA)
+    assert gemelo.evaluate("location.hash") in ("", "#distrito")
+    # y tocarla elige su sector
+    etiqueta.click()
+    playwright.expect(gemelo).to_have_url(re.compile(r"#distrito/[a-z-]+$"), timeout=PACIENCIA)
+
+
 def test_en_una_pantalla_mediana_la_ficha_no_tapa_el_3d(gemelo, url):
     gemelo.set_viewport_size({"width": 1100, "height": 760})
     gemelo.goto(f"{url}#distrito/chancado/CH-01")
@@ -160,6 +191,8 @@ def test_en_una_pantalla_mediana_la_ficha_no_tapa_el_3d(gemelo, url):
     ficha = _ficha(gemelo, "Chancador 1").bounding_box()
     assert escena["height"] > 600 and escena["width"] > 700
     assert ficha["x"] + ficha["width"] <= escena["x"]
+    # el mapa va a pantalla llena: la página no se desplaza ni un píxel
+    assert gemelo.evaluate("document.documentElement.scrollHeight - innerHeight") == 0
     # al cerrarla vuelve la lista
     gemelo.get_by_role("button", name="Cerrar la ficha").click()
     gemelo.get_by_role("navigation", name="Sectores del distrito").wait_for()

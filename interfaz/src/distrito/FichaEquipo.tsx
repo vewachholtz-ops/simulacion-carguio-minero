@@ -7,13 +7,12 @@ import { cn } from '../lib/utiles'
 import { DIA_CORTE, ESTADOS_OT, fechaDe, type Ot, OTS, TIPOS_OT } from '../mantencion/datos'
 import { ETAPA_DE, HORA_CORTE, lectura, type Variable } from '../proceso/datos'
 import { PLANO_DE } from '../proceso/planos'
-import { type Equipo, ESTADOS_EQUIPO, type EstadoEquipo, type SectorDemo } from './demo'
+import { type Equipo, type EstadoEquipo, ESTADOS_EQUIPO, MESES, type SectorDemo } from './demo'
 import { saberDe } from './saber'
 import { COLOR_EQUIPO, Punto } from './ui'
 
 const FONDO: Record<EstadoEquipo, string> = { operativo: 'bg-acento-tinte', mantencion: 'bg-alerta-tinte', detenido: 'bg-hundida', falla: 'bg-falla-tinte' }
 const CRITICIDAD = { alta: 'Alta', media: 'Media', baja: 'Baja' }
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 
 /** Lo que se mide en un equipo, o en su etapa del proceso si no tiene algo propio. */
 export function medicionesDe(codigo: string) {

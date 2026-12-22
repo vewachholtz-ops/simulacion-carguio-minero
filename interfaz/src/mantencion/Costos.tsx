@@ -3,12 +3,12 @@ import * as Plot from '@observablehq/plot'
 import { X } from 'lucide-react'
 import { useCallback, useMemo } from 'react'
 import { Grafico } from '../componentes/Grafico'
-import { CORTE, DISTRITO, EQUIPO } from '../distrito/demo'
+import { CORTE, DISTRITO, EQUIPO, MESES } from '../distrito/demo'
 import { NB, numero } from '../lib/formato'
 import { color } from '../lib/tema'
 import { cn } from '../lib/utiles'
 import { costoDeSector, costosPorMes, DIA_CORTE, type Ot, OTS } from './datos'
-import { Indicador, MESES, Titulo, useDetalle } from './piezas'
+import { Indicador, Titulo, useDetalle } from './piezas'
 
 export function Costos({ ots: delArea }: { ots: Ot[] }) {
   const detalle = useDetalle('costos')
@@ -38,7 +38,7 @@ export function Costos({ ots: delArea }: { ots: Ot[] }) {
   const dibujar = useCallback(
     (ancho: number) => {
       const c = { dato: color('dato'), tinta: color('tinta'), tenue: color('tinta-tenue'), grilla: color('grilla'), eje: color('eje'), superficie: color('superficie') }
-      const filas = meses.map((m) => ({ ...m, nombre: MESES[m.mes - 1].slice(0, 3) }))
+      const filas = meses.map((m) => ({ ...m, nombre: MESES[m.mes - 1] }))
       return Plot.plot({
         width: ancho,
         height: 260,
@@ -60,7 +60,7 @@ export function Costos({ ots: delArea }: { ots: Ot[] }) {
   )
   const desvio = real / presupuesto - 1
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Indicador
           titulo="Gasto del año contra presupuesto"

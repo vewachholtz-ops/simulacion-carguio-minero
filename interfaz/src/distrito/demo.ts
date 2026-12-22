@@ -1,6 +1,7 @@
 // Los datos DEMO del distrito: un solo modelo del que leen el relieve 3D, las fichas y los gráficos. Cada equipo tiene un
 // código que se repite igual en todas las vistas. Todo sale de una semilla fija: la página muestra siempre lo mismo y
 // las pruebas lo pueden revisar. Las cifras son ilustrativas, del orden de una operación como Escondida, no reales.
+import { pegar } from '../lib/formato'
 import { Flujo } from '../modelo/azar'
 import { type DefKpi, type DefSector, SECTORES } from './sectores'
 
@@ -187,7 +188,7 @@ export const NOVEDADES: { codigo: string; estado: EstadoEquipo; nota: string; al
   {
     codigo: 'CV-03',
     estado: 'operativo',
-    nota: 'Desalineamiento: trabaja al 90 % de su velocidad hasta el cambio de polines del turno A.',
+    nota: pegar('Desalineamiento: trabaja al 90 % de su velocidad hasta el cambio de polines del turno A.'),
     alerta: 'atencion',
     desde: 26,
   },

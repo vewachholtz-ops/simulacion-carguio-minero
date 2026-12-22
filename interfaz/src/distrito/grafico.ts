@@ -36,9 +36,10 @@ export function meses(ancho: number, k: Kpi, alTocar?: (mes: number) => void, al
         title: (m: Mes) => `${m.mes}${m.parcial ? ' (a la fecha)' : ''}: real ${numero(m.real, k.decimales)} ${k.unidad}, plan ${numero(m.plan, k.decimales)} ${k.unidad}`,
       }),
       Plot.tickY(k.meses, { x: 'mes', y: 'plan', stroke: c.tinta, strokeWidth: 1.6 }),
+      // la cifra va sobre lo más alto de los dos: si no, la raya del plan la tacha
       Plot.text(k.meses, {
         x: 'mes',
-        y: 'real',
+        y: (m: Mes) => Math.max(m.real, m.plan),
         dy: -7,
         text: (m: Mes) => numero(m.real, k.decimales > 1 ? 2 : k.decimales === 1 ? 1 : 0),
         fill: c.tenue,

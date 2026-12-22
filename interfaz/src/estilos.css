@@ -81,6 +81,9 @@
   --cresta: #8e8b85;
   --camino: #f6f1e8;
   --terreno: #ebe8e1;
+  /* las barras de desplazamiento */
+  --barra: rgb(27 32 30 / 0.22);
+  --barra-viva: rgb(27 32 30 / 0.42);
   color-scheme: light;
 }
 
@@ -126,6 +129,8 @@
   --cresta: #5d6664;
   --camino: #5b5247;
   --terreno: #1c201f;
+  --barra: rgb(230 235 232 / 0.2);
+  --barra-viva: rgb(230 235 232 / 0.4);
   color-scheme: dark;
 }
 
@@ -153,6 +158,32 @@
   h2,
   h3 {
     text-wrap: balance;
+  }
+}
+
+/* barras de desplazamiento delgadas y sin flechas: las de Windows vienen gruesas. En pantallas táctiles quedan las propias */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 99px;
+    background: var(--barra) content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--barra-viva);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--barra) transparent;
+    }
   }
 }
 

@@ -1,6 +1,7 @@
 // Los sectores del distrito Escondida: dónde están (lugares.json y puerto.json, los mismos archivos con que los scripts del
 // relieve recortan el terreno y arman las miniaturas) y qué se mide en cada uno. Las ubicaciones salen de la foto
 // satelital; las cifras de la app son DEMO.
+import { pegar } from '../lib/formato'
 import lugares from './lugares.json'
 import puerto from './puerto.json'
 
@@ -50,7 +51,7 @@ const UBICACION = new Map<string, Ubicacion & Pick<DefSector, 'lugar'>>([
 function sector(d: Omit<DefSector, 'lat' | 'lon' | 'radioM' | 'lugar'>): DefSector {
   const u = UBICACION.get(d.id)
   if (!u) throw new Error(`Falta la ubicación de ${d.id}`)
-  return { ...d, lat: u.lat, lon: u.lon, radioM: u.radioM, lugar: u.lugar }
+  return { ...d, descripcion: pegar(d.descripcion), lat: u.lat, lon: u.lon, radioM: u.radioM, lugar: u.lugar }
 }
 
 export const SECTORES: DefSector[] = [

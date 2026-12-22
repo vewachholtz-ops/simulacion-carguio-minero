@@ -1,5 +1,6 @@
 // El recorrido guiado: del rajo al barco, parada por parada. Cada una dice adónde va la cámara (un equipo o una vista), qué
 // se está mirando y con qué cifra del día se mide.
+import { pegar } from '../lib/formato'
 import type { Vista } from './escena'
 
 export interface ParadaRecorrido {
@@ -12,7 +13,7 @@ export interface ParadaRecorrido {
   vista?: Omit<Vista, 'x' | 'z'> & { en: [number, number] }
 }
 
-export const RECORRIDO: ParadaRecorrido[] = [
+const PARADAS: ParadaRecorrido[] = [
   {
     id: 'inicio',
     titulo: 'Escondida, en medio del desierto',
@@ -48,3 +49,5 @@ export const RECORRIDO: ParadaRecorrido[] = [
   { id: 'desalar', titulo: 'El agua hace el camino de vuelta', texto: 'En el mismo puerto se le quita la sal al agua de mar. Después sube los 170 km hasta la mina, para no sacar agua del desierto.', sector: 'puerto-coloso', equipo: 'DS-01' },
   { id: 'embarcar', titulo: 'Embarcar', texto: 'El cargador baja su tubo hasta adentro de la bodega del barco y la va llenando. De aquí el cobre parte al mundo.', sector: 'puerto-coloso', equipo: 'CB-01' },
 ]
+
+export const RECORRIDO = PARADAS.map((p) => ({ ...p, titulo: pegar(p.titulo), texto: pegar(p.texto) }))

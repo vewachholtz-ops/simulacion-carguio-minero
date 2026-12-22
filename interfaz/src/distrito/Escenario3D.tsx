@@ -412,6 +412,36 @@ export function Escenario3D({
     setBajoCursor((antes) => (q ? { equipo: q, x, y } : antes ? null : antes))
   }
 
+  // ---- la rueda y el arrastre también mueven la cámara cuando parten sobre una etiqueta
+  const capa = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = capa.current
+    if (!el) return
+    let desde: globalThis.PointerEvent | null = null
+    const rueda = (ev: WheelEvent) => {
+      ev.preventDefault()
+      escena.current?.lienzo.dispatchEvent(new WheelEvent('wheel', ev))
+    }
+    const bajar = (ev: globalThis.PointerEvent) => (desde = ev)
+    const mover = (ev: globalThis.PointerEvent) => {
+      if (!desde || ev.pointerId !== desde.pointerId || Math.hypot(ev.clientX - desde.clientX, ev.clientY - desde.clientY) < 5) return
+      // el lienzo se queda con el puntero: lo que sigue le llega directo, y soltar ya no cuenta como tocar la etiqueta
+      escena.current?.lienzo.dispatchEvent(new window.PointerEvent('pointerdown', desde))
+      desde = null
+    }
+    const subir = () => (desde = null)
+    el.addEventListener('wheel', rueda, { passive: false })
+    el.addEventListener('pointerdown', bajar)
+    el.addEventListener('pointermove', mover)
+    el.addEventListener('pointerup', subir)
+    return () => {
+      el.removeEventListener('wheel', rueda)
+      el.removeEventListener('pointerdown', bajar)
+      el.removeEventListener('pointermove', mover)
+      el.removeEventListener('pointerup', subir)
+    }
+  }, [])
+
   if (estado === 'sin-webgl') return <PlanoSinWebgl lugar={lugar} sectores={sectores} seleccion={seleccion} alElegir={alElegir} />
 
   const guardar = (id: string) => (el: HTMLElement | null) => {
@@ -441,7 +471,7 @@ export function Escenario3D({
           </div>
         </div>
       )}
-      <div className="pointer-events-none absolute inset-0 isolate overflow-hidden" aria-hidden>
+      <div ref={capa} className="pointer-events-none absolute inset-0 isolate overflow-hidden [&>*]:touch-none" aria-hidden>
         {sectores.map((s) => {
           const r = rotulos.get(s.def.id)
           return (
