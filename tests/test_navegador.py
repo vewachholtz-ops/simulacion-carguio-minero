@@ -103,12 +103,25 @@ def _ficha(pagina, nombre: str):
     return pagina.get_by_role("complementary", name=f"Ficha de {nombre}").first
 
 
+# al tocar algo, la dirección o la pantalla cambian un instante después: nada se lee de inmediato, se espera
+def _dice(lugar, texto: str):
+    playwright.expect(lugar).to_contain_text(texto, use_inner_text=True, ignore_case=True, timeout=PACIENCIA)
+
+
+def _en(pagina, direccion: str):
+    playwright.expect(pagina).to_have_url(re.compile(re.escape(direccion) + "$"), timeout=PACIENCIA)
+
+
+def _actual(enlace):
+    playwright.expect(enlace).to_have_attribute("aria-current", "page", timeout=PACIENCIA)
+
+
 def test_el_gemelo_abre_primero_y_se_toca_un_equipo(gemelo, url):
     gemelo.goto(url)
-    assert gemelo.get_by_role("link", name="Distrito 3D", exact=True).get_attribute("aria-current") == "page"
+    _actual(gemelo.get_by_role("link", name="Distrito 3D", exact=True))
     _escena(gemelo)
     lista = gemelo.get_by_role("navigation", name="Sectores del distrito")
-    assert "del plan de cobre fino" in lista.inner_text()
+    _dice(lista, "del plan de cobre fino")
     lista.get_by_role("button", name=re.compile(r"^Rajo Escondida \d")).click()
     ficha = _ficha(gemelo, "Rajo Escondida")
     ficha.wait_for()
@@ -116,17 +129,17 @@ def test_el_gemelo_abre_primero_y_se_toca_un_equipo(gemelo, url):
     ficha.get_by_role("button", name=re.compile("^Pala 3")).first.click()
     pala = _ficha(gemelo, "Pala 3")
     pala.wait_for()
-    assert "Falla del sistema de levante" in pala.inner_text()
-    assert gemelo.evaluate("location.hash") == "#distrito/rajo-escondida/PA-03"
+    _dice(pala, "Falla del sistema de levante")
+    _en(gemelo, "#distrito/rajo-escondida/PA-03")
     # de cerca se nombran sus partes
     sala = gemelo.locator("[data-escenario] [data-parte]", has_text="Sala de máquinas")
     playwright.expect(sala).to_be_visible(timeout=PACIENCIA)
     migas = gemelo.get_by_role("navigation", name="Dónde estás")
-    assert "Pala 3" in migas.inner_text()
+    _dice(migas, "Pala 3")
     # la luz cambia sin romper nada, y la vista general deselecciona
     gemelo.get_by_role("radio", name="Noche").click()
     gemelo.get_by_role("button", name="Vista general").click()
-    assert gemelo.evaluate("location.hash") == "#distrito"
+    _en(gemelo, "#distrito")
 
 
 def test_el_modo_mantencion_cambia_lo_que_dice_cada_sector(gemelo, url):
@@ -134,8 +147,8 @@ def test_el_modo_mantencion_cambia_lo_que_dice_cada_sector(gemelo, url):
     _escena(gemelo)
     lista = gemelo.get_by_role("navigation", name="Sectores del distrito")
     gemelo.get_by_role("radio", name="Mantención").click()
-    assert "equipos fuera de servicio" in lista.inner_text()
-    assert "1 falla" in lista.get_by_role("button", name=re.compile("^Rajo Escondida 1 falla")).inner_text()
+    _dice(lista, "equipos fuera de servicio")
+    _dice(lista.get_by_role("button", name=re.compile("^Rajo Escondida 1 falla")), "1 falla")
 
 
 def test_se_viaja_al_puerto_y_se_vuelve(gemelo, url):
@@ -143,12 +156,12 @@ def test_se_viaja_al_puerto_y_se_vuelve(gemelo, url):
     _escena(gemelo)
     cargador = _ficha(gemelo, "Cargador de barcos")
     cargador.wait_for()
-    assert "bodegas del barco" in cargador.inner_text()
+    _dice(cargador, "bodegas del barco")
     gemelo.get_by_role("button", name="Vista general").click()
     _ficha(gemelo, "Puerto Coloso").wait_for()
     gemelo.get_by_role("button", name="Volver a la mina").click()
     _escena(gemelo)
-    assert gemelo.evaluate("location.hash") == "#distrito"
+    _en(gemelo, "#distrito")
     # de vuelta en la mina, las etiquetas de sus sectores están otra vez en el mapa
     playwright.expect(
         gemelo.locator("#distrito [data-escenario] button > span", has_text="Lixiviación").first
@@ -161,48 +174,48 @@ def test_el_recorrido_avanza_parada_a_parada(gemelo, url):
     recorrido = gemelo.get_by_role("region", name="Recorrido guiado")
     # en pausa, para que no avance solo mientras se prueba
     recorrido.get_by_role("button", name="Pausar").click()
-    assert "Escondida, en medio del desierto" in recorrido.inner_text()
+    _dice(recorrido, "Escondida, en medio del desierto")
     recorrido.get_by_role("button", name="Siguiente").click()
-    assert "El rajo" in recorrido.inner_text()
+    _dice(recorrido, "El rajo")
     gemelo.keyboard.press("ArrowLeft")
-    assert "1 de " in recorrido.inner_text().lower()
+    _dice(recorrido, "1 de ")
     recorrido.get_by_role("button", name="Salir del recorrido").click()
-    assert gemelo.evaluate("location.hash") == "#distrito"
+    _en(gemelo, "#distrito")
 
 
 def test_el_proceso_explica_sus_causas_y_lleva_al_equipo_en_3d(gemelo, url):
     gemelo.goto(f"{url}#proceso")
     causas = gemelo.get_by_role("complementary", name="Qué mueve el proceso")
-    assert "Presión alta en los ciclones" in causas.inner_text()
+    _dice(causas, "Presión alta en los ciclones")
     # un área abre su plano, con cada equipo; tocar uno abre su ficha
     gemelo.get_by_role("tab", name="Molienda").click()
     plano = gemelo.get_by_role("group", name="Plano de molienda")
     plano.wait_for()
     plano.get_by_role("button", name=re.compile("^Ciclones 3")).click()
     ficha = gemelo.get_by_role("complementary", name="Ficha de Ciclones 3")
-    assert "Recuperación de cobre" in ficha.inner_text()
-    assert gemelo.evaluate("location.hash") == "#proceso/CI-03"
+    _dice(ficha, "Recuperación de cobre")
+    _en(gemelo, "#proceso/CI-03")
     # un día antes todavía no pasaba nada
     gemelo.get_by_label("Hora que se mira").fill("100")
-    assert "A esta hora no tenía nada" in ficha.inner_text()
+    _dice(ficha, "A esta hora no tenía nada")
     ficha.get_by_role("link", name="Verlo de cerca en 3D").click()
     _ficha(gemelo, "Ciclones 3").wait_for()
-    assert gemelo.evaluate("location.hash") == "#distrito/laguna-seca/CI-03"
+    _en(gemelo, "#distrito/laguna-seca/CI-03")
 
 
 def test_del_calendario_a_la_orden_a_la_persona_y_a_los_costos(gemelo, url):
     # la dirección antigua sigue sirviendo
     gemelo.goto(f"{url}#mantencion")
     seccion = gemelo.locator("#mantencion")
-    assert "Preventivas hechas" in seccion.inner_text()
-    assert "por qué se ve así" in seccion.inner_text().lower()
+    _dice(seccion, "Preventivas hechas")
+    _dice(seccion, "por qué se ve así")
     seccion.get_by_role("button", name=re.compile("^Reparación del sistema de levante")).click()
     orden = gemelo.get_by_role("region", name=re.compile("^Orden OT-DEMO-"))
-    assert "Pala 3 en 3D" in orden.inner_text()
+    _dice(orden, "Pala 3 en 3D")
     orden.get_by_role("link", name=re.compile("Responsable")).click()
     persona = gemelo.get_by_role("complementary", name=re.compile(r"^Ficha de .* DEMO$"))
     persona.wait_for()
-    assert "Reparación del sistema de levante" in persona.inner_text()
+    _dice(persona, "Reparación del sistema de levante")
     # el año resume los meses y los equipos con más problemas
     gemelo.get_by_role("link", name="Calendario", exact=True).click()
     gemelo.get_by_role("radio", name="Año").click()
@@ -210,8 +223,8 @@ def test_del_calendario_a_la_orden_a_la_persona_y_a_los_costos(gemelo, url):
     # en costos, tocar un sector muestra los suyos
     gemelo.get_by_role("link", name="Costos", exact=True).click()
     seccion.get_by_role("link", name="Rajo Escondida", exact=True).click()
-    assert "Costo de mantención por mes · Rajo Escondida" in seccion.inner_text()
-    assert "Pala" in seccion.inner_text()
+    _dice(seccion, "Costo de mantención por mes · Rajo Escondida")
+    _dice(seccion, "Pala")
 
 
 def test_el_simulador_tiene_su_propio_espacio(pagina, url):
@@ -222,7 +235,7 @@ def test_el_simulador_tiene_su_propio_espacio(pagina, url):
     vistas = pagina.get_by_role("navigation", name="Vistas del simulador")
     assert vistas.first.inner_text().split("\n") == ["Un turno", "Tu mina", "Flota", "Cómo funciona"]
     pagina.get_by_role("link", name="Volver al 3D").click()
-    assert pagina.get_by_role("link", name="Distrito 3D", exact=True).get_attribute("aria-current") == "page"
+    _actual(pagina.get_by_role("link", name="Distrito 3D", exact=True))
 
 
 def test_el_turno_avanza_y_los_controles_cambian_la_flota(pagina, url):
