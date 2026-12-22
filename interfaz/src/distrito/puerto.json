@@ -1,0 +1,170 @@
+{
+  "encuadre": {
+    "lat": -23.7575,
+    "lon": -70.47,
+    "mitadKmX": 6.11,
+    "mitadKmZ": 6.36,
+    "exageracion": 1
+  },
+  "sectores": [
+    {
+      "id": "puerto-coloso",
+      "lat": -23.761117,
+      "lon": -70.46843,
+      "radioM": 620
+    }
+  ],
+  "nivelar": [
+    {
+      "nombre": "Bodega",
+      "lat": -23.758766,
+      "lon": -70.466918,
+      "largo": 190,
+      "ancho": 74,
+      "giro": 8,
+      "borde": 22,
+      "cota": 14
+    },
+    {
+      "nombre": "Filtros",
+      "lat": -23.759625,
+      "lon": -70.467988,
+      "largo": 96,
+      "ancho": 62,
+      "giro": 46,
+      "borde": 16,
+      "cota": 14
+    },
+    {
+      "nombre": "Espesador",
+      "lat": -23.760683,
+      "lon": -70.467998,
+      "largo": 76,
+      "ancho": 76,
+      "giro": 0,
+      "borde": 16,
+      "cota": 17
+    },
+    {
+      "nombre": "Clarificador",
+      "lat": -23.761624,
+      "lon": -70.468096,
+      "largo": 70,
+      "ancho": 70,
+      "giro": 0,
+      "borde": 16,
+      "cota": 19
+    },
+    {
+      "nombre": "Estanques",
+      "lat": -23.76166,
+      "lon": -70.469166,
+      "largo": 96,
+      "ancho": 56,
+      "giro": 46,
+      "borde": 16,
+      "cota": 15
+    },
+    {
+      "nombre": "Patio de cañerías",
+      "lat": -23.76062,
+      "lon": -70.469019,
+      "largo": 120,
+      "ancho": 58,
+      "giro": 48,
+      "borde": 16,
+      "cota": 12
+    },
+    {
+      "nombre": "Galpón",
+      "lat": -23.762872,
+      "lon": -70.468489,
+      "largo": 128,
+      "ancho": 34,
+      "giro": 43,
+      "borde": 16,
+      "cota": 26
+    },
+    {
+      "nombre": "Talleres",
+      "lat": -23.763152,
+      "lon": -70.470049,
+      "largo": 190,
+      "ancho": 64,
+      "giro": 42,
+      "borde": 18,
+      "cota": 18
+    },
+    {
+      "nombre": "Pozos",
+      "lat": -23.763921,
+      "lon": -70.470844,
+      "largo": 96,
+      "ancho": 52,
+      "giro": 38,
+      "borde": 16,
+      "cota": 16
+    },
+    {
+      "nombre": "Desaladora",
+      "lat": -23.763876,
+      "lon": -70.472611,
+      "largo": 176,
+      "ancho": 84,
+      "giro": 36,
+      "borde": 18,
+      "cota": 11
+    },
+    {
+      "nombre": "Bombas",
+      "lat": -23.764753,
+      "lon": -70.471884,
+      "largo": 150,
+      "ancho": 92,
+      "giro": 40,
+      "borde": 18,
+      "cota": 14
+    },
+    {
+      "nombre": "Agua producto",
+      "lat": -23.764699,
+      "lon": -70.473533,
+      "largo": 92,
+      "ancho": 92,
+      "giro": 0,
+      "borde": 16,
+      "cota": 9
+    },
+    {
+      "nombre": "Patio sur",
+      "lat": -23.765865,
+      "lon": -70.473435,
+      "largo": 110,
+      "ancho": 80,
+      "giro": 52,
+      "borde": 18,
+      "cota": 14
+    }
+  ],
+  "finas": [
+    {
+      "nombre": "Puerto",
+      "esquinas": [
+        [-70.475202, -23.75551],
+        [-70.458909, -23.768352]
+      ]
+    }
+  ],
+  "instalaciones": [
+    {
+      "tipo": "correa",
+      "sector": "puerto-coloso",
+      "codigo": "CV-06",
+      "puntos": [
+        [-70.466094, -23.758694],
+        [-70.465191, -23.757428],
+        [-70.465034, -23.756957]
+      ]
+    }
+  ]
+}

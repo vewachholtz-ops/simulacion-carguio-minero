@@ -2,23 +2,18 @@
 // su tamaño y el color de su techo. Lo que la foto no dice (las alturas, qué hay adentro, cuál molino es cuál) es
 // ilustrativo. Las posiciones van en píxeles de la foto: 10 m cada uno, desde la esquina noroeste del encuadre.
 import * as THREE from 'three'
-import { acopio, caja, celdas, cilindro, cordon, correaAerea, type DefNave, embalse, espesador, MAT, molino, nave, naveAbierta, type NombreMaterial, parron } from './piezas'
+import { acopio, caja, cilindro, cordon, correaAerea, type DefNave, embalse, MAT, nave, type NombreMaterial, parron } from './piezas'
 import { type Relieve, yEn } from './relieve'
 
-type Px = [x: number, y: number]
+export type Px = [x: number, y: number]
 /** Dónde va el centro, hacia dónde apunta el largo (grados desde el este hacia el norte) y cómo es. */
 type EnPlanta<T> = [centro: Px, giro: number, def: T]
 
 export interface Planta {
+  /** Con contenedores y camionetas repartidos entre los edificios. */
+  conVehiculos?: boolean
   naves?: EnPlanta<DefNave>[]
-  /** Naves de molienda sin muros: el molino SAG y los de bolas, a la vista. */
-  molienda?: EnPlanta<{ w: number; d: number; h: number; techo: NombreMaterial; bolas: number }>[]
-  celdas?: EnPlanta<{ filas: number; cuantas: number; r: number }>[]
   estanques?: [centro: Px, r: number, alto: number, material: NombreMaterial][]
-  columnas?: Px[]
-  espesadores?: Px[]
-  /** Radio de los espesadores, en metros. */
-  radioEspesador?: number
   acopios?: [centro: Px, r: number][]
   /** Piscinas y patios planos: largo, ancho y material. */
   planos?: EnPlanta<{ w: number; d: number; material: NombreMaterial }>[]
@@ -36,15 +31,14 @@ export interface Planta {
   domos?: [centro: Px, r: number][]
   /** Patios de contratistas: galpones chicos y contenedores en hileras, tantos por hectárea como se vean. */
   patios?: { borde: Px[]; giro: number; cada: number }[]
-  /** Dónde va la etiqueta de cada equipo, y a qué altura. */
-  equipos: Record<string, [centro: Px, alto: number]>
 }
 
 export const PLANTAS: Record<string, Planta> = {
   'los-colorados': {
+    conVehiculos: true,
     naves: [
-      [[1208, 800.5], -70, { w: 150, d: 110, h: 38, techo: 'techoAzul', muro: 'muroAzul', aguas: 3 }],
-      [[1216, 795], -70, { w: 205, d: 46, h: 46, techo: 'techoAzul', muro: 'muroAzul' }],
+      [[1216, 795], -70, { w: 205, d: 46, h: 36, techo: 'techoAzul', muro: 'muroAzul' }],
+      [[1226.6, 795.5], -70, { w: 100, d: 92, h: 26, techo: 'techoAzul', muro: 'muroAzul', aguas: 4 }],
       [[1226.8, 804.5], -70, { w: 42, d: 140, h: 20, techo: 'techoAzul', muro: 'muroAzul', aguas: 4 }],
       [[1242.5, 833.5], -108, { w: 120, d: 18, h: 9, techo: 'techoAzul' }],
       [[1238.5, 830], -108, { w: 42, d: 40, h: 10, techo: 'techoAzul' }],
@@ -52,9 +46,6 @@ export const PLANTAS: Record<string, Planta> = {
       [[1260.8, 850], -90, { w: 158, d: 36, h: 13, techo: 'techoBlanco' }],
       [[1244.6, 856.5], -108, { w: 34, d: 14, h: 7, techo: 'techoBlanco' }],
     ],
-    molienda: [[[1226.6, 795.5], -70, { w: 100, d: 92, h: 40, techo: 'techoAzul', bolas: 2 }]],
-    celdas: [[[1223.5, 814.5], 20, { filas: 2, cuantas: 8, r: 6.2 }]],
-    columnas: [[1233.5, 805.5], [1234, 807], [1234.5, 808.5], [1235, 810]],
     estanques: [
       [[1224, 775.5], 25, 12, 'tanqueOscuro'],
       [[1230.5, 770], 17, 11, 'tanqueOscuro'],
@@ -63,31 +54,19 @@ export const PLANTAS: Record<string, Planta> = {
       [[1227.5, 781.5], 15, 14, 'tanque'],
       [[1231.5, 781], 9, 12, 'tanque'],
     ],
-    espesadores: [[1238.5, 809], [1245.5, 797], [1246, 783.5], [1252, 771.5], [1265.5, 766]],
-    radioEspesador: 61,
     acopios: [[[1212, 826], 34]],
     subestaciones: [[[1258, 812], 0, { w: 80, d: 60 }]],
     correas: [
       [[1217, 836], 5, [1212, 826], 27],
-      [[1211, 822], 6, [1214, 807], 40],
+      [[1211, 822], 6, [1212, 807], 30],
     ],
     parrones: [[[1236, 790], [1229, 800]], [[1226, 777], [1240, 790]], [[1231, 812], [1238, 803]]],
-    equipos: {
-      'MS-01': [[1224, 793], 62],
-      'MB-11': [[1229, 796], 56],
-      'MB-12': [[1226, 801], 50],
-      'CI-01': [[1219, 806], 58],
-      'FL-01': [[1223.5, 814.5], 20],
-      'CO-01': [[1234.3, 807.8], 34],
-      'ES-01': [[1238.5, 809], 16],
-      'ER-01': [[1246, 783.5], 16],
-    },
   },
   'laguna-seca': {
+    conVehiculos: true,
     naves: [
       [[1190.3, 1674], 58, { w: 112, d: 128, h: 40, techo: 'techoCrema', aguas: 5 }],
       [[1191.6, 1692], 58, { w: 150, d: 92, h: 24, techo: 'techoAmarillo', aguas: 4 }],
-      [[1217.6, 1707.5], 58, { w: 98, d: 140, h: 28, techo: 'techoAmarillo', aguas: 6 }],
       [[1195.6, 1657.2], 58, { w: 40, d: 28, h: 9, techo: 'techoCrema' }],
       [[1201.8, 1659.5], 58, { w: 52, d: 16, h: 8, techo: 'techoCrema' }],
       [[1205.4, 1660.2], 58, { w: 52, d: 16, h: 8, techo: 'techoCrema' }],
@@ -97,12 +76,6 @@ export const PLANTAS: Record<string, Planta> = {
       [[1177.6, 1644], 58, { w: 34, d: 30, h: 12, techo: 'techoAmarillo' }],
       [[1171, 1725.5], 58, { w: 60, d: 26, h: 8, techo: 'techoBlanco' }],
     ],
-    molienda: [
-      [[1198.8, 1680], 58, { w: 128, d: 88, h: 46, techo: 'techoCrema', bolas: 2 }],
-      [[1220, 1691.5], 58, { w: 176, d: 58, h: 42, techo: 'techoCrema', bolas: 2 }],
-    ],
-    celdas: [[[1183.2, 1688.6], 58, { filas: 4, cuantas: 8, r: 7.2 }]],
-    columnas: [[1205, 1709], [1206.4, 1711.2], [1207.8, 1713.4], [1203.6, 1706.8]],
     estanques: [
       [[1189, 1634.5], 20, 14, 'tanqueOscuro'],
       [[1197.3, 1636.2], 20, 14, 'tanqueOscuro'],
@@ -115,8 +88,6 @@ export const PLANTAS: Record<string, Planta> = {
       [[1209, 1682.5], 10, 13, 'tanque'],
       [[1211.5, 1686], 8, 11, 'tanque'],
     ],
-    espesadores: [[1165.5, 1679.5], [1176.5, 1660], [1151, 1688], [1163.5, 1665], [1143.5, 1701], [1156.5, 1708.5]],
-    radioEspesador: 61,
     acopios: [[[1204.6, 1697], 30], [[1256.5, 1667], 48], [[1274, 1675], 40]],
     planos: [
       [[1183, 1638.5], 58, { w: 235, d: 215, material: 'patio' }],
@@ -135,35 +106,17 @@ export const PLANTAS: Record<string, Planta> = {
       [[1209, 1704], 14, [1204.6, 1697], 24],
     ],
     parrones: [[[1169, 1673], [1182, 1681]], [[1157, 1697], [1178, 1697]], [[1188, 1655], [1193, 1665]], [[1196, 1699], [1210, 1704]]],
-    equipos: {
-      'MS-02': [[1202.5, 1674.5], 66],
-      'MB-21': [[1197.5, 1682], 58],
-      'MB-22': [[1194.6, 1677], 64],
-      'CI-02': [[1190, 1672], 56],
-      'FL-02': [[1183, 1688.6], 22],
-      'ES-02': [[1165.5, 1679.5], 16],
-      'ER-02': [[1176.5, 1660], 16],
-      'MS-03': [[1224, 1685], 58],
-      'MB-23': [[1220, 1691.5], 58],
-      'MB-24': [[1216.5, 1697], 58],
-      'CI-03': [[1211, 1702], 46],
-      'FL-03': [[1217.6, 1707.5], 46],
-      'ER-03': [[1151, 1688], 16],
-    },
   },
   sxew: {
     naves: [
-      [[788.5, 683.7], -1.5, { w: 430, d: 46, h: 15, techo: 'techoArena' }],
-      [[825, 684.6], -1.5, { w: 268, d: 84, h: 13, techo: 'techoGris', aguas: 2 }],
+      [[830.1, 684.5], -1.5, { w: 164, d: 84, h: 13, techo: 'techoGris', aguas: 2 }],
       [[824.5, 696], 0, { w: 74, d: 24, h: 9, techo: 'techoArena' }],
       [[824, 701], 0, { w: 40, d: 18, h: 7, techo: 'techoBlanco' }],
       [[800, 702], 0, { w: 26, d: 18, h: 8, techo: 'techoGris' }],
     ],
     planos: [
       [[778, 704.5], 90, { w: 145, d: 21, material: 'verde' }],
-      [[781.2, 704.5], 90, { w: 145, d: 21, material: 'solucion' }],
       [[784.4, 704.5], 90, { w: 145, d: 21, material: 'verde' }],
-      [[788.4, 704.5], 90, { w: 145, d: 21, material: 'solucion' }],
       [[791.6, 704.5], 90, { w: 145, d: 21, material: 'verde' }],
     ],
     embalses: [
@@ -179,19 +132,12 @@ export const PLANTAS: Record<string, Planta> = {
       [[768, 704.5], 12, 9, 'tanque'],
     ],
     parrones: [[[775, 696.5], [812, 696.5]], [[774.5, 698], [774.5, 711]]],
-    equipos: {
-      'EW-01': [[782, 683.7], 28],
-      'RC-01': [[815, 684.6], 26],
-      'SX-01': [[781.2, 701], 12],
-      'SX-02': [[788.4, 708], 12],
-    },
   },
   campamento: {
     naves: [
       [[611.6, 659], 73, { w: 92, d: 42, h: 10, techo: 'techoRojo' }],
       [[611, 683.5], 73, { w: 60, d: 28, h: 8, techo: 'techoRojo' }],
       [[607.6, 706], 80, { w: 140, d: 36, h: 10, techo: 'techoBlanco', aguas: 2 }],
-      [[593.7, 714.5], 90, { w: 38, d: 22, h: 8, techo: 'techoBlanco' }],
     ],
     pabellones: [
       [[622.6, 661], 73, { columnas: 3, filas: 1, largo: 88 }],
@@ -205,8 +151,6 @@ export const PLANTAS: Record<string, Planta> = {
       [[616.2, 706], 80, { columnas: 3, filas: 2, largo: 66 }],
       [[614.8, 722.4], 82, { columnas: 4, filas: 1, largo: 76 }],
     ],
-    estanques: [[[596, 727], 9, 9, 'tanque'], [[598.6, 727.6], 9, 9, 'tanque']],
-    equipos: { 'PT-01': [[597.3, 727.3], 20], 'GE-01': [[593.7, 714.5], 20] },
   },
 }
 
@@ -361,7 +305,6 @@ export const ALREDEDORES: Planta = {
     [[[1591.6, 852.4], [1594.8, 852.4], [1594.8, 855.6], [1591.6, 855.6]], 'aguaVerde', 2.5],
     [[[1594, 856.2], [1596.4, 856.2], [1596.4, 858.6], [1594, 858.6]], 'aguaVerde', 2.5],
     // las de lixiviación
-    [[[849.8, 918.4], [856.4, 924.6], [850, 931.4], [843.8, 925]], 'solucion', 4],
     [[[842, 927.8], [847.8, 933.4], [842.8, 938.4], [836.8, 933]], 'solucion', 4],
     [[[834, 919.4], [840.6, 925.6], [835.4, 931], [828.8, 925]], 'geomembrana', 3],
     [[[821.4, 913.8], [829, 918.8], [824.8, 922.6], [820.4, 916.6]], 'solucion', 3],
@@ -431,12 +374,10 @@ export const ALREDEDORES: Planta = {
     { borde: [[1084, 92], [1112, 80], [1116, 112], [1090, 118]], giro: 25, cada: 6 },
     { borde: [[1140, 122], [1156, 118], [1160, 130], [1142, 138]], giro: 35, cada: 5.6 },
   ],
-  correas: [],
   parrones: [
     [[1665, 864], [1673.4, 855]],
     [[1172, 1600], [1186, 1612]],
   ],
-  equipos: {},
 }
 
 function adentro(poligono: Px[], [x, y]: Px) {
@@ -451,7 +392,6 @@ function adentro(poligono: Px[], [x, y]: Px) {
 
 export interface PlantasListas {
   grupo: THREE.Group
-  equipos: { codigo: string; x: number; y: number; z: number }[]
   /** Puntos de luz para la noche: x, y, z de cada uno. */
   luces: number[]
 }
@@ -480,51 +420,11 @@ export function construirPlanta(r: Relieve, p: Planta): PlantasListas {
     const n = Math.max(1, Math.round(d.w / 70))
     for (let i = 0; i < n; i++) for (const s of [-1, 1]) luz(o, ((i + 0.5) / n - 0.5) * d.w, Math.min(d.h * 0.8, 16), s * (d.d / 2 + 4))
   }
-  for (const [c, giro, d] of p.molienda ?? []) {
-    const o = poner(naveAbierta(d.w, d.d, d.h, d.techo), c, giro)
-    o.add(caja(d.w + 6, 14, d.d + 6, MAT.hormigon, 0, -12.8, 0))
-    const sag = molino(8.6, 12, 'tanque')
-    sag.position.set(d.w * 0.3, 1.2, d.d * 0.16)
-    sag.rotation.y = Math.PI / 2
-    o.add(sag)
-    for (let i = 0; i < d.bolas; i++) {
-      const m = molino(5.8, 17, 'tanque')
-      m.position.set(d.w * (0.02 - i * 0.24), 1.2, d.d * 0.2)
-      m.rotation.y = Math.PI / 2
-      o.add(m)
-    }
-    // las baterías de ciclones, arriba, al otro extremo
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2
-      o.add(cilindro(1.3, 6, MAT.verde, -d.w * 0.42 + Math.cos(a) * 6, d.h * 0.52, d.d * 0.22 + Math.sin(a) * 6, 10))
-    }
-    for (const x of [-0.35, 0, 0.35]) luz(o, d.w * x, d.h * 0.6, d.d * 0.3)
-  }
-  for (const [c, giro, d] of p.celdas ?? []) {
-    const o = new THREE.Group()
-    const paso = d.r * 2 + 2.4
-    for (let f = 0; f < d.filas; f++) {
-      const fila = celdas(d.cuantas, d.r, paso)
-      fila.position.z = (f - (d.filas - 1) / 2) * (d.r * 2 + 7)
-      o.add(fila)
-    }
-    const ancho = d.cuantas * paso + 8
-    const fondo = d.filas * (d.r * 2 + 7) + 4
-    o.add(caja(ancho, 13, fondo, MAT.patio, 0, -12.4, 0))
-    poner(o, c, giro)
-    for (const x of [-0.35, 0.35]) luz(o, ancho * x, 16, 0)
-  }
   for (const [c, radio, alto, mat] of p.estanques ?? []) {
     const o = new THREE.Group()
     o.add(cilindro(radio, alto + 10, MAT[mat], 0, -10, 0, 32), cilindro(radio * 0.98, 0.6, MAT.aceroOscuro, 0, alto, 0, 32), caja(1, alto, 0.6, MAT.amarillo, radio + 0.4, 0, 0))
     poner(o, c)
   }
-  for (const c of p.columnas ?? []) {
-    const o = new THREE.Group()
-    o.add(cilindro(4.4, 40, MAT.tanque, 0, -12, 0, 18), cilindro(5.2, 1, MAT.amarillo, 0, 24, 0, 18))
-    poner(o, c)
-  }
-  ;(p.espesadores ?? []).forEach((c, i) => luz(poner(espesador(p.radioEspesador ?? 60, 0.7 + i * 1.3), c, 0, 2), 0, 14, 0))
   for (const [c, radio] of p.acopios ?? []) poner(acopio(radio), c)
   for (const [c, giro, d] of p.planos ?? []) {
     const o = new THREE.Group()
@@ -638,7 +538,7 @@ export function construirPlanta(r: Relieve, p: Planta): PlantasListas {
       }
   }
   // contenedores y camionetas repartidos entre los edificios de las concentradoras: dan la escala
-  const centros = p.molienda ? [...(p.naves ?? []), ...p.molienda].map((n) => n[0]) : []
+  const centros = p.conVehiculos ? (p.naves ?? []).map((n) => n[0]) : []
   const colores: NombreMaterial[] = ['techoRojo', 'azul', 'blanco', 'techoGris', 'naranja', 'blanco']
   centros.forEach(([cx, cy], k) => {
     for (let i = 0; i < 4; i++) {
@@ -651,9 +551,5 @@ export function construirPlanta(r: Relieve, p: Planta): PlantasListas {
     }
   })
 
-  const equipos = Object.entries(p.equipos).map(([codigo, [c, alto]]) => {
-    const { x, z } = lugar(c)
-    return { codigo, x, y: suelo(x, z) + alto, z }
-  })
-  return { grupo, equipos, luces }
+  return { grupo, luces }
 }

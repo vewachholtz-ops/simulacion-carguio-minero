@@ -3,81 +3,9 @@
 // tarjeta de video dibuje la mina entera en unas pocas pasadas.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { MAT, type NombreMaterial } from './materiales'
 
-// ---------------------------------------------------------------- materiales
-
-/** Una plancha acanalada: líneas finas a lo largo, con algo de polvo del desierto abajo. Se repite cada 8 m. */
-function plancha(color: string, polvo: number) {
-  if (typeof document === 'undefined') return null
-  const c = document.createElement('canvas')
-  c.width = c.height = 64
-  const g = c.getContext('2d')!
-  g.fillStyle = color
-  g.fillRect(0, 0, 64, 64)
-  for (let x = 0; x < 64; x += 8) {
-    g.fillStyle = 'rgba(0,0,0,0.13)'
-    g.fillRect(x, 0, 2, 64)
-    g.fillStyle = 'rgba(255,255,255,0.12)'
-    g.fillRect(x + 4, 0, 2, 64)
-  }
-  const grad = g.createLinearGradient(0, 0, 0, 64)
-  grad.addColorStop(0, 'rgba(160,120,85,0)')
-  grad.addColorStop(1, `rgba(160,120,85,${polvo})`)
-  g.fillStyle = grad
-  g.fillRect(0, 0, 64, 64)
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.anisotropy = 8
-  return t
-}
-
-const liso = (color: string, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
-const acanalado = (color: string, polvo = 0.22) => new THREE.MeshStandardMaterial({ map: plancha(color, polvo), roughness: 0.6 })
-
-export const MAT = {
-  muro: acanalado('#d9d4c8'),
-  muroAzul: acanalado('#9fb0c2'),
-  muroOscuro: acanalado('#7c8288'),
-  techoCrema: acanalado('#ece3c2', 0.06),
-  techoAmarillo: acanalado('#dccf95', 0.06),
-  techoAzul: acanalado('#b9c9e4', 0.05),
-  techoGris: acanalado('#b8bcbb', 0.08),
-  techoArena: acanalado('#dcc7ab', 0.06),
-  techoRojo: acanalado('#c4523f', 0.06),
-  techoBlanco: acanalado('#ece9e1', 0.05),
-  hormigon: liso('#b3a797', 0.95),
-  patio: liso('#5f5a54', 0.98),
-  acero: liso('#b9bec0', 0.5, 0.1),
-  aceroOscuro: liso('#666d72', 0.55, 0.1),
-  tanque: liso('#e2e3e0', 0.45, 0.05),
-  tanqueOscuro: liso('#565b5b', 0.6, 0.05),
-  oxido: liso('#8d5c3f', 0.9),
-  mineral: liso('#75695d', 1),
-  correa: liso('#4b5054', 0.7),
-  galeria: acanalado('#b9bcba', 0.1),
-  espuma: liso('#6d665b', 0.5),
-  pulpa: liso('#26433f', 0.16, 0.1),
-  agua: new THREE.MeshStandardMaterial({ color: '#1d5746', roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }),
-  solucion: new THREE.MeshStandardMaterial({ color: '#16211f', roughness: 0.12, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }),
-  verde: liso('#3f8a6c', 0.3),
-  aguaVerde: liso('#22392d', 0.1, 0.1),
-  aguaTurquesa: liso('#2a5a52', 0.1, 0.1),
-  aguaOliva: liso('#7d7b4a', 0.2, 0.05),
-  aguaClara: liso('#a9c7bd', 0.15, 0.05),
-  geomembrana: liso('#33363c', 0.45, 0.05),
-  tierra: liso('#b18e6c', 0.98),
-  techoVerde: acanalado('#7fbf86', 0.05),
-  techoCeleste: acanalado('#a9c4dd', 0.05),
-  equipo: liso('#e0a92c', 0.55, 0.1),
-  amarillo: liso('#dba62f', 0.6),
-  naranja: liso('#d2662e', 0.6),
-  azul: liso('#3f6fa8', 0.55),
-  goma: liso('#26272a', 0.92),
-  blanco: liso('#f0efea', 0.6),
-  vidrio: liso('#38444d', 0.2, 0.4),
-}
-export type NombreMaterial = keyof typeof MAT
+export { MAT, type NombreMaterial }
 
 // ---------------------------------------------------------------- piezas básicas
 
@@ -169,42 +97,6 @@ export function nave({ w, d, h, techo, muro = 'muro', aguas = 1 }: DefNave) {
   // portones, y una franja de ventanas bajo el alero
   g.add(caja(9, Math.min(10, h * 0.5), 0.8, MAT.aceroOscuro, -w * 0.28, 0, d / 2), caja(9, Math.min(10, h * 0.5), 0.8, MAT.aceroOscuro, w * 0.3, 0, -d / 2))
   if (h > 18) for (const s of [-1, 1]) g.add(caja(w * 0.86, 2, 0.5, MAT.vidrio, 0, h * 0.72, (s * d) / 2))
-  return g
-}
-
-/** Un edificio de proceso a la vista: pilares, dos pisos de vigas y un techo parcial. Lo de adentro se ve. */
-export function naveAbierta(w: number, d: number, h: number, techo: NombreMaterial) {
-  const g = new THREE.Group()
-  const n = Math.max(2, Math.round(w / 14))
-  for (let i = 0; i <= n; i++)
-    for (const z of [-d / 2, d / 2]) g.add(caja(1.5, h + 12, 1.5, MAT.acero, -w / 2 + (i * w) / n, -12, z))
-  for (const y of [h * 0.5, h - 1.2])
-    for (const z of [-d / 2, d / 2]) g.add(caja(w, 1.3, 1.3, MAT.acero, 0, y, z))
-  for (let i = 0; i <= n; i++) g.add(caja(1.1, 1.1, d, MAT.acero, -w / 2 + (i * w) / n, h - 1.2, 0))
-  g.add(caja(w + 3, 1.2, d * 0.52, MAT[techo], 0, h, -d * 0.24))
-  // el puente grúa
-  g.add(caja(3, 2.6, d, MAT.amarillo, w * 0.18, h * 0.8, 0))
-  return g
-}
-
-/** Un molino visto de costado: el tambor con sus corazas, los muñones, el motor y sus bases. */
-export function molino(r: number, largo: number, color: NombreMaterial = 'tanque') {
-  const g = new THREE.Group()
-  const eje = r + 4
-  const tubo = (radio: number, l: number, x: number, mat: THREE.Material) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(radio, radio, l, 30), mat)
-    m.rotation.z = Math.PI / 2
-    m.position.set(x, eje, 0)
-    return m
-  }
-  g.add(tubo(r, largo, 0, MAT[color]))
-  for (const k of [-0.32, 0, 0.32]) g.add(tubo(r + 0.35, 0.8, largo * k, MAT.aceroOscuro))
-  g.add(tubo(r * 1.12, 1.6, largo * 0.5, MAT.aceroOscuro))
-  for (const s of [-1, 1]) {
-    g.add(tubo(r * 0.42, 5, s * (largo / 2 + 2.5), MAT.acero))
-    g.add(caja(5, eje + 12, r * 1.3, MAT.hormigon, s * (largo / 2 + 3), -12, 0))
-  }
-  g.add(caja(7, 5, 6, MAT.azul, largo / 2 + 9, 1, r * 0.9))
   return g
 }
 

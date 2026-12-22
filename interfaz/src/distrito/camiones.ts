@@ -1,120 +1,157 @@
-// Los camiones de extracción: van y vuelven por los caminos trazados sobre la foto y tallados en el
-// terreno, cada uno por su lado y con las ruedas en el suelo. El mismo modelo
-// se dibuja muchas veces (una instancia por camión), así moverlos cuesta casi nada.
+// Los camiones de extracción en movimiento. De lejos son un modelo simple; de cerca, el detallado, con sus ruedas girando y la
+// tolva que sube al vaciar. El mismo modelo se dibuja muchas veces (una instancia por camión), así moverlos cuesta casi nada.
 import * as THREE from 'three'
+import { CAMION, partesCamion } from './equipos/mina'
 import { camion, fundir } from './piezas'
-import { type Camino, type Relieve, yEn } from './relieve'
+import { type Relieve, yEn } from './relieve'
+import { ESCALA_MINA } from './unidades'
+import { type EnVuelta, enVuelta, type Turno } from './vueltas'
 
-/** Cuánto avanzan, en metros de terreno por segundo: unas cuatro veces lo real, para que se note desde lejos. */
-const VELOCIDAD = 34
-/** Los equipos van algo más grandes que en la realidad, para que se distingan sin salirse de su camino. */
-export const ESCALA_EQUIPOS = 1.4
-/** Cuánto se aparta cada sentido del eje del camino, en metros. La calzada mide 34. */
-const PISTA = 8.5
 /** Media distancia entre ejes: el camión se inclina según lo que pisa adelante y atrás. */
-const MEDIO_EJE = 6
+const MEDIO_EJE = 3.8
+/** Más cerca que esto, en metros, se dibuja el detallado. */
+const CERCA = 850
 
-interface Ruta {
-  x: Float32Array
-  z: Float32Array
-  /** Cuánto se lleva andado en cada punto. */
-  andado: Float32Array
-  largo: number
+/** Un piso más alto que el terreno (la losa de un chancador): por ahí ruedan a esa altura. */
+export interface Tarima {
+  x: number
+  z: number
+  giro: number
+  mx: number
+  mz: number
+  y: number
 }
 
-function trazar(c: Camino): Ruta {
-  const n = c.puntos.length
-  const x = Float32Array.from(c.puntos, (p) => p[0])
-  const z = Float32Array.from(c.puntos, (p) => p[1])
-  const andado = new Float32Array(n)
-  for (let i = 1; i < n; i++) andado[i] = andado[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1])
-  return { x, z, andado, largo: andado[n - 1] }
-}
-
-/** El punto del eje a `s` metros del comienzo. */
-function enRuta(r: Ruta, s: number): [x: number, z: number] {
-  const d = THREE.MathUtils.clamp(s, 0, r.largo)
-  let lo = 0
-  let hi = r.andado.length - 1
-  while (hi - lo > 1) {
-    const m = (lo + hi) >> 1
-    if (r.andado[m] <= d) lo = m
-    else hi = m
-  }
-  const t = (d - r.andado[lo]) / (r.andado[hi] - r.andado[lo] || 1)
-  return [r.x[lo] + (r.x[hi] - r.x[lo]) * t, r.z[lo] + (r.z[hi] - r.z[lo]) * t]
+export interface EstadoCamion extends EnVuelta {
+  y: number
+  sector: string
 }
 
 export class Camiones {
   readonly grupo = new THREE.Group()
-  private mallas: THREE.InstancedMesh[] = []
-  private lista: { ruta: Ruta; fase: number; ritmo: number }[] = []
+  readonly estados: EstadoCamion[] = []
+  private lista: Turno[] = []
+  private lejos: THREE.InstancedMesh[]
+  private cerca: { chasis: THREE.InstancedMesh[]; tolva: THREE.InstancedMesh[]; carga: THREE.InstancedMesh[]; rueda: THREE.InstancedMesh[] }
   private luces: THREE.Points
 
   constructor(
     private r: Relieve,
-    caminos: Camino[],
+    rutas: { turnos: Turno[]; sector: string }[],
+    private tarimas: Tarima[],
     materialLuz: THREE.PointsMaterial,
   ) {
-    for (const c of caminos) {
-      const ruta = trazar(c)
-      for (let k = 0; k < c.camiones; k++)
-        this.lista.push({ ruta, fase: ((k + 0.35 * ((k * 7) % 3)) / c.camiones) * 2 * ruta.largo, ritmo: 0.9 + ((k * 5) % 4) * 0.06 })
-    }
-    for (const m of fundir(camion()).children as THREE.Mesh[]) {
-      const inst = new THREE.InstancedMesh(m.geometry, m.material, this.lista.length)
-      inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-      inst.frustumCulled = false
-      inst.receiveShadow = true
-      this.mallas.push(inst)
-      this.grupo.add(inst)
-    }
+    for (const { turnos, sector } of rutas)
+      for (const turno of turnos) {
+        this.lista.push(turno)
+        this.estados.push({ x: 0, y: 0, z: 0, rumbo: 0, rodado: 0, tolva: 0, carga: 0, sector })
+      }
+    const n = this.lista.length
+    const instancias = (g: THREE.Object3D, cuantas: number) =>
+      (g.children as THREE.Mesh[]).map((m) => {
+        const i = new THREE.InstancedMesh(m.geometry, m.material, Math.max(1, cuantas))
+        i.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+        i.frustumCulled = false
+        i.receiveShadow = true
+        this.grupo.add(i)
+        return i
+      })
+    this.lejos = instancias(fundir(camion()), n)
+    const p = partesCamion()
+    this.cerca = { chasis: instancias(p.chasis, n), tolva: instancias(p.tolva, n), carga: instancias(p.carga, n), rueda: instancias(p.rueda, n * 6) }
     const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(this.lista.length * 3), 3))
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(Math.max(1, n) * 3), 3))
     this.luces = new THREE.Points(geo, materialLuz)
     this.luces.frustumCulled = false
     this.luces.visible = false
     this.grupo.add(this.luces)
-    this.mover(0)
+    this.mover(0, new THREE.Vector3(1e6, 1e6, 1e6))
   }
 
   encender(si: boolean) {
     this.luces.visible = si
   }
 
-  /** Pone cada camión donde le toca a los `t` segundos. */
-  mover(t: number) {
+  private piso(x: number, z: number) {
+    for (const t of this.tarimas) {
+      const [dx, dz] = [x - t.x, z - t.z]
+      const [c, s] = [Math.cos(t.giro), Math.sin(t.giro)]
+      if (Math.abs(dx * c - dz * s) < t.mx && Math.abs(dx * s + dz * c) < t.mz) return t.y
+    }
+    return yEn(this.r, x, z) + 0.5
+  }
+
+  /** Pone cada camión donde le toca a los `t` segundos; `ojo` es la cámara. */
+  mover(t: number, ojo: THREE.Vector3) {
     const m = new THREE.Matrix4()
+    const parte = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const giro = new THREE.Euler(0, 0, 0, 'YZX')
     const pos = new THREE.Vector3()
-    const escala = new THREE.Vector3(ESCALA_EQUIPOS, ESCALA_EQUIPOS, ESCALA_EQUIPOS)
+    const escala = new THREE.Vector3(ESCALA_MINA, ESCALA_MINA, ESCALA_MINA)
+    const uno = new THREE.Vector3(1, 1, 1)
     const focos = this.luces.geometry.getAttribute('position')
-    this.lista.forEach(({ ruta, fase, ritmo }, i) => {
-      // ida por un lado y vuelta por el otro
-      const s = (fase + t * VELOCIDAD * ritmo) % (2 * ruta.largo)
-      const ida = s < ruta.largo
-      const sentido = ida ? 1 : -1
-      const d = ida ? s : 2 * ruta.largo - s
-      // el rumbo se mide sobre un tramo largo: en las curvas cerradas gira de a poco
-      const [ax, az] = enRuta(ruta, d - 14 * sentido)
-      const [bx, bz] = enRuta(ruta, d + 14 * sentido)
-      const [cx, cz] = enRuta(ruta, d)
-      const largo = Math.hypot(bx - ax, bz - az) || 1
-      const ux = (bx - ax) / largo
-      const uz = (bz - az) / largo
-      const x = cx - uz * PISTA
-      const z = cz + ux * PISTA
-      const eje = MEDIO_EJE * ESCALA_EQUIPOS
-      const adelante = yEn(this.r, x + ux * eje, z + uz * eje)
-      const atras = yEn(this.r, x - ux * eje, z - uz * eje)
-      pos.set(x, (adelante + atras) / 2, z)
-      giro.set(0, Math.atan2(-uz, ux), Math.atan2(adelante - atras, 2 * eje))
+    let lejos = 0
+    let cerca = 0
+    let conCarga = 0
+    let ruedas = 0
+    this.lista.forEach(({ vuelta, fase }, i) => {
+      const e = enVuelta(vuelta, t + fase, this.estados[i]) as EstadoCamion
+      const [ux, uz] = [Math.cos(e.rumbo), -Math.sin(e.rumbo)]
+      const eje = MEDIO_EJE * ESCALA_MINA
+      const adelante = this.piso(e.x + ux * eje, e.z + uz * eje)
+      const atras = this.piso(e.x - ux * eje, e.z - uz * eje)
+      e.y = (adelante + atras) / 2
+      pos.set(e.x, e.y, e.z)
+      giro.set(0, e.rumbo, Math.atan2(adelante - atras, 2 * eje))
       m.compose(pos, q.setFromEuler(giro), escala)
-      for (const malla of this.mallas) malla.setMatrixAt(i, m)
-      focos.setXYZ(i, x + ux * 11, pos.y + 8, z + uz * 11)
+      focos.setXYZ(i, e.x + ux * 11, e.y + 8, e.z + uz * 11)
+      if (pos.distanceToSquared(ojo) > CERCA * CERCA) {
+        for (const malla of this.lejos) malla.setMatrixAt(lejos, m)
+        lejos++
+        return
+      }
+      for (const malla of this.cerca.chasis) malla.setMatrixAt(cerca, m)
+      parte.compose(pos.set(...CAMION.pivote), q.setFromEuler(giro.set(0, 0, e.tolva * 0.84)), uno).premultiply(m)
+      for (const malla of this.cerca.tolva) malla.setMatrixAt(cerca, parte)
+      cerca++
+      if (e.carga > 0.04) {
+        parte.multiply(new THREE.Matrix4().makeTranslation(0, -1.9 * (1 - e.carga), 0))
+        for (const malla of this.cerca.carga) malla.setMatrixAt(conCarga, parte)
+        conCarga++
+      }
+      for (const [x, z] of CAMION.ruedas) {
+        parte.compose(pos.set(x, CAMION.radio, z), q.setFromEuler(giro.set(0, 0, -e.rodado / (CAMION.radio * ESCALA_MINA))), uno).premultiply(m)
+        for (const malla of this.cerca.rueda) malla.setMatrixAt(ruedas, parte)
+        ruedas++
+      }
     })
-    for (const malla of this.mallas) malla.instanceMatrix.needsUpdate = true
+    const cerrar = (mallas: THREE.InstancedMesh[], n: number) => {
+      for (const malla of mallas) {
+        malla.count = n
+        malla.visible = n > 0
+        malla.instanceMatrix.needsUpdate = true
+      }
+    }
+    cerrar(this.lejos, lejos)
+    cerrar(this.cerca.chasis, cerca)
+    cerrar(this.cerca.tolva, cerca)
+    cerrar(this.cerca.carga, conCarga)
+    cerrar(this.cerca.rueda, ruedas)
     focos.needsUpdate = true
+  }
+
+  /** El camión más cercano a un punto, de un sector: para seguirlo. */
+  masCerca(sector: string, x: number, z: number) {
+    let mejor = -1
+    let d = Infinity
+    this.estados.forEach((e, i) => {
+      const q = Math.hypot(e.x - x, e.z - z)
+      if (e.sector === sector && q < d) {
+        d = q
+        mejor = i
+      }
+    })
+    return mejor
   }
 }

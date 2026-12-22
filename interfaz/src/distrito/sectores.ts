@@ -1,14 +1,16 @@
-// Los sectores del distrito Escondida: dónde están (lugares.json, el mismo archivo con que scripts/relieve.py recorta el
-// relieve y arma las miniaturas) y qué se mide en cada uno. Las ubicaciones salen de la foto
+// Los sectores del distrito Escondida: dónde están (lugares.json y puerto.json, los mismos archivos con que los scripts del
+// relieve recortan el terreno y arman las miniaturas) y qué se mide en cada uno. Las ubicaciones salen de la foto
 // satelital; las cifras de la app son DEMO.
 import lugares from './lugares.json'
+import puerto from './puerto.json'
 
-export type Area = 'mina' | 'concentradoras' | 'oxidos' | 'servicios'
+export type Area = 'mina' | 'concentradoras' | 'oxidos' | 'puerto' | 'servicios'
 
 export const AREAS: { id: Area; nombre: string }[] = [
   { id: 'mina', nombre: 'Mina' },
   { id: 'concentradoras', nombre: 'Concentradoras' },
   { id: 'oxidos', nombre: 'Óxidos y lixiviación' },
+  { id: 'puerto', nombre: 'Puerto' },
   { id: 'servicios', nombre: 'Servicios' },
 ]
 
@@ -35,15 +37,20 @@ export interface DefSector {
   lon: number
   /** Radio aproximado del sector, en metros: encuadre de la cámara y anillo de selección. */
   radioM: number
+  /** En qué relieve está: el de la mina o el del puerto, 170 km más abajo. */
+  lugar: 'mina' | 'puerto'
 }
 
 type Ubicacion = { id: string; lat: number; lon: number; radioM: number }
-const UBICACION = new Map((lugares.sectores as Ubicacion[]).map((s) => [s.id, s]))
+const UBICACION = new Map<string, Ubicacion & Pick<DefSector, 'lugar'>>([
+  ...(lugares.sectores as Ubicacion[]).map((s) => [s.id, { ...s, lugar: 'mina' }] as const),
+  ...(puerto.sectores as Ubicacion[]).map((s) => [s.id, { ...s, lugar: 'puerto' }] as const),
+])
 
-function sector(d: Omit<DefSector, 'lat' | 'lon' | 'radioM'>): DefSector {
+function sector(d: Omit<DefSector, 'lat' | 'lon' | 'radioM' | 'lugar'>): DefSector {
   const u = UBICACION.get(d.id)
-  if (!u) throw new Error(`Falta la ubicación de ${d.id} en lugares.json`)
-  return { ...d, lat: u.lat, lon: u.lon, radioM: u.radioM }
+  if (!u) throw new Error(`Falta la ubicación de ${d.id}`)
+  return { ...d, lat: u.lat, lon: u.lon, radioM: u.radioM, lugar: u.lugar }
 }
 
 export const SECTORES: DefSector[] = [
@@ -134,6 +141,16 @@ export const SECTORES: DefSector[] = [
     cumplimientoCorte: 0.985,
   }),
   sector({
+    id: 'puerto-coloso',
+    nombre: 'Puerto Coloso',
+    corto: 'Puerto Coloso',
+    area: 'puerto',
+    descripcion:
+      'En la costa, al sur de Antofagasta y a unos 170 km de la mina. El concentrado llega por ducto, se filtra, se guarda bajo techo y se carga en los barcos. Al lado, la desaladora manda agua de vuelta a la mina.',
+    kpi: { nombre: 'Concentrado embarcado', unidad: 'kt', plan: 215, decimales: 0, forma: 'acumulado' },
+    cumplimientoCorte: 0.989,
+  }),
+  sector({
     id: 'campamento',
     nombre: 'Campamento y servicios',
     corto: 'Campamento',
@@ -143,5 +160,3 @@ export const SECTORES: DefSector[] = [
     cumplimientoCorte: 1.001,
   }),
 ]
-
-export const SECTOR = new Map(SECTORES.map((s) => [s.id, s]))

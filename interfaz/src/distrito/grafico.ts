@@ -4,7 +4,8 @@ import { numero } from '../lib/formato'
 import { color } from '../lib/tema'
 import type { Kpi, Mes } from './demo'
 
-export function meses(ancho: number, k: Kpi, alto = 112) {
+/** `alTocar` recibe el mes (1 a 12) cuando se toca su barra. */
+export function meses(ancho: number, k: Kpi, alTocar?: (mes: number) => void, alto = 112) {
   const c = {
     dato: color('dato'),
     tinta: color('tinta'),
@@ -14,7 +15,7 @@ export function meses(ancho: number, k: Kpi, alto = 112) {
     superficie: color('superficie'),
   }
   const tope = Math.max(...k.meses.map((m) => Math.max(m.plan, m.real))) * 1.12
-  return Plot.plot({
+  const figura = Plot.plot({
     width: ancho,
     height: alto,
     marginLeft: 6,
@@ -48,4 +49,10 @@ export function meses(ancho: number, k: Kpi, alto = 112) {
       }),
     ],
   })
+  if (alTocar)
+    figura.querySelectorAll<SVGRectElement>('g[aria-label="bar"] rect').forEach((r, i) => {
+      r.style.cursor = 'pointer'
+      r.addEventListener('click', () => alTocar(i + 1))
+    })
+  return figura
 }

@@ -202,11 +202,12 @@ export class Maqueta {
     this.pedir()
   }
 
-  /** Pide un cuadro; mientras los controles se están asentando, sigue pidiendo. */
+  /** Pide un cuadro; mientras los controles se están asentando, sigue pidiendo. Escondida, no dibuja: al mostrarse, `ajustar` pide otro. */
   pedir() {
     if (this.pendiente) return
     this.pendiente = requestAnimationFrame(() => {
       this.pendiente = 0
+      if (!this.lienzo.clientWidth) return
       const ahora = performance.now()
       if (this.planta.chorro.visible) moverChorro(this.planta.chorro, ahora / 1000)
       if (this.ultimaFoto?.vaciando) {

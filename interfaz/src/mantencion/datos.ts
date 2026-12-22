@@ -109,6 +109,11 @@ const TAREAS: Record<string, { preventiva: string[]; correctiva: string[]; inspe
   SX: { preventiva: ['Limpieza de decantadores'], correctiva: ['Reparación de agitador'], inspeccion: ['Control de arrastre orgánico'] },
   EW: { preventiva: ['Limpieza de celdas', 'Cambio de ánodos'], correctiva: ['Reparación de puente grúa'], inspeccion: ['Termografía de barras'] },
   RC: { preventiva: ['Mantención del rectificador'], correctiva: ['Cambio de tiristor'], inspeccion: ['Termografía'] },
+  FI: { preventiva: ['Cambio de telas', 'Mantención de la unidad hidráulica'], correctiva: ['Cambio de cilindro de cierre'], inspeccion: ['Inspección de placas'] },
+  BC: { preventiva: ['Mantención del carro repartidor', 'Limpieza de extractores'], correctiva: ['Reparación del portón'], inspeccion: ['Medición de polvo'] },
+  CB: { preventiva: ['Lubricación de la corona de giro', 'Cambio de cables de la pluma'], correctiva: ['Reparación del tubo telescópico'], inspeccion: ['Inspección estructural de la pluma', 'Prueba de frenos'] },
+  DS: { preventiva: ['Lavado de membranas', 'Cambio de filtros de cartucho'], correctiva: ['Cambio de bomba de alta presión'], inspeccion: ['Análisis de conductividad'] },
+  BI: { preventiva: ['Cambio de sellos', 'Alineamiento de motores'], correctiva: ['Cambio de rodamientos'], inspeccion: ['Análisis de vibraciones'] },
   GE: { preventiva: ['Prueba de partida en carga'], correctiva: ['Reparación del alternador'], inspeccion: ['Inspección general'] },
   PT: { preventiva: ['Cambio de membranas'], correctiva: ['Reparación de bomba dosificadora'], inspeccion: ['Análisis de agua'] },
 }
@@ -122,10 +127,11 @@ const ESTRUCTURA: Record<Area, { jefe: string; cargos: [string, number][] }> = {
   mina: { jefe: 'Jefe de mantención mina', cargos: [['Supervisor de turno', 3], ['Mecánico', 9], ['Eléctrico', 4], ['Planificador', 1]] },
   concentradoras: { jefe: 'Jefe de mantención planta', cargos: [['Supervisor de turno', 3], ['Mecánico', 6], ['Eléctrico', 3], ['Instrumentista', 2], ['Planificador', 1]] },
   oxidos: { jefe: 'Jefe de mantención óxidos', cargos: [['Supervisor de turno', 2], ['Mecánico', 3], ['Eléctrico', 2], ['Instrumentista', 1]] },
+  puerto: { jefe: 'Jefe de mantención puerto', cargos: [['Supervisor de turno', 2], ['Mecánico', 3], ['Eléctrico', 2], ['Instrumentista', 1]] },
   servicios: { jefe: 'Jefe de servicios', cargos: [['Técnico de servicios', 2]] },
 }
 
-const COSTO_BASE: Record<string, number> = { PA: 95, CF: 30, PE: 28, BU: 22, MO: 12, CH: 70, CV: 26, MS: 120, MB: 75, CI: 14, FL: 30, CO: 16, ES: 18, ER: 18, BR: 16, BA: 10, CR: 9, RI: 8, AP: 24, PS: 7, SX: 20, EW: 32, RC: 15, GE: 6, PT: 5, CA: 0 }
+const COSTO_BASE: Record<string, number> = { PA: 95, CF: 30, PE: 28, BU: 22, MO: 12, CH: 70, CV: 26, MS: 120, MB: 75, CI: 14, FL: 30, CO: 16, ES: 18, ER: 18, BR: 16, BA: 10, CR: 9, RI: 8, AP: 24, PS: 7, SX: 20, EW: 32, RC: 15, GE: 6, PT: 5, CA: 0, FI: 24, BC: 9, CB: 34, DS: 38, BI: 26 }
 
 function personas(): Persona[] {
   const azar = new Flujo(2026, 'personas')
@@ -258,6 +264,7 @@ function ordenes(equipos: Equipo[], gente: Persona[]): Ot[] {
   novedad('BU-02', 'preventiva', 'en-ejecucion', 6, 'Cambio de cuchilla', 'media')
   novedad('MB-23', 'preventiva', 'en-ejecucion', 36, 'Cambio de revestimientos', 'alta')
   novedad('BR-02', 'correctiva', 'en-ejecucion', 8, 'Cambio de sellos', 'alta')
+  novedad('FI-02', 'preventiva', 'en-ejecucion', 9, 'Cambio de telas', 'alta')
   novedad('CV-03', 'correctiva', 'programada', 10, 'Cambio de polines y alineamiento de la correa', 'alta')
   lista.sort((a, b) => a.dia - b.dia || a.equipo.localeCompare(b.equipo))
   lista.forEach((o, i) => (o.codigo = `OT-DEMO-${String(i + 1).padStart(4, '0')}`))
@@ -290,6 +297,8 @@ function cargar(gente: Persona[], ots: Ot[]) {
 
 const EQUIPOS = DISTRITO.sectores.flatMap((s) => s.equipos)
 export const PERSONAS = personas()
+/** Cada persona, por su código. */
+export const PERSONA = new Map(PERSONAS.map((p) => [p.codigo, p]))
 export const OTS = ordenes(EQUIPOS, PERSONAS)
 cargar(PERSONAS, OTS)
 
@@ -325,18 +334,65 @@ export function resumenDia(dia: number, ots: Ot[], horasNormales: number): Dia {
   return { dia, ots: delDia, horas, clase, motivos }
 }
 
-/** El costo de mantención por mes: lo real (OT cerradas y en curso) y el presupuesto, en millones de pesos. */
+/** El costo de un sector del 1 de enero al corte, y su presupuesto (DEMO): los que van bajo el plan gastan de más en correctivas. */
+export function costoDeSector(sector: string, ots: Ot[]) {
+  const def = DISTRITO.sectores.find((s) => s.def.id === sector)!.def
+  const del = ots.filter((o) => o.sector === sector && o.dia <= DIA_CORTE)
+  const real = del.reduce((a, o) => a + o.costo, 0)
+  const tipos = (['preventiva', 'correctiva', 'inspeccion'] as const).map((t) => del.filter((o) => o.tipo === t).reduce((a, o) => a + o.costo, 0))
+  return { real, presupuesto: real / (1 + (1 - def.cumplimientoCorte) * 1.1 - 0.015), tipos }
+}
+
+export interface ResumenMantencion {
+  fallas: number
+  enMantencion: number
+  detenidos: number
+  vencidas: number
+  porValidar: number
+  /** Órdenes sin cerrar hasta el corte. */
+  abiertas: number
+  real: number
+  presupuesto: number
+}
+
+/** Cómo va la mantención de cada sector al corte: lo que muestra el 3D en modo mantención. */
+export const MANTENCION_SECTOR = new Map(
+  DISTRITO.sectores.map((s): [string, ResumenMantencion] => {
+    const ots = OTS.filter((o) => o.sector === s.def.id && o.dia <= DIA_CORTE)
+    const en = (e: Equipo['estado']) => s.equipos.filter((q) => q.estado === e).length
+    const estado = (e: EstadoOt) => ots.filter((o) => o.estado === e).length
+    return [
+      s.def.id,
+      {
+        fallas: en('falla'),
+        enMantencion: en('mantencion'),
+        detenidos: en('detenido'),
+        vencidas: estado('vencida'),
+        porValidar: estado('por-validar'),
+        abiertas: ots.filter((o) => o.estado !== 'cerrada').length,
+        ...costoDeSector(s.def.id, OTS),
+      },
+    ]
+  }),
+)
+
+/** El costo de mantención por mes: lo real (OT cerradas y en curso) y el presupuesto, en millones de pesos. El presupuesto de
+ * cada sector se reparte en los meses, así que las dos miradas suman lo mismo. */
 export function costosPorMes(ots: Ot[]) {
-  const azar = new Flujo(2026, 'presupuesto')
-  return Array.from({ length: 12 }, (_, i) => {
-    const mes = i + 1
-    const desde = diaDelAnio(mes, 1)
-    const hasta = desde + DIAS_MES[i] - 1
-    const del = ots.filter((o) => o.dia >= desde && o.dia <= hasta)
-    const real = del.filter((o) => o.dia <= DIA_CORTE).reduce((a, o) => a + o.costo, 0)
-    const total = del.reduce((a, o) => a + o.costo, 0)
-    // el presupuesto del mes; diciembre se compara solo hasta el corte
-    const presupuesto = total * (0.97 + azar.uniforme() * 0.1) * (mes === 12 ? CORTE.dia / CORTE.diasMes : 1)
-    return { mes, real, presupuesto, parcial: mes === 12 }
-  })
+  const meses = Array.from({ length: 12 }, (_, i) => ({ mes: i + 1, real: 0, presupuesto: 0, parcial: i === 11 }))
+  for (const sector of new Set(ots.map((o) => o.sector))) {
+    const azar = new Flujo(2026, `presupuesto-${sector}`)
+    const real = Array.from({ length: 12 }, () => 0)
+    for (const o of ots) if (o.sector === sector && o.dia <= DIA_CORTE) real[fechaDe(o.dia).mes - 1] += o.costo
+    const medio = real.reduce((a, b) => a + b, 0) / 12
+    // el presupuesto se hizo sin saber qué iba a fallar: sigue al gasto, pero más parejo
+    const peso = real.map((v) => (0.72 * v + 0.28 * medio) * (0.95 + azar.uniforme() * 0.1))
+    const total = peso.reduce((a, b) => a + b, 0) || 1
+    const { presupuesto } = costoDeSector(sector, ots)
+    meses.forEach((m, i) => {
+      m.real += real[i]
+      m.presupuesto += (presupuesto * peso[i]) / total
+    })
+  }
+  return meses
 }

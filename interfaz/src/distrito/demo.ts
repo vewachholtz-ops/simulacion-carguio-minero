@@ -56,12 +56,16 @@ export const ESTADOS_EQUIPO: Record<EstadoEquipo, string> = {
 export interface Equipo {
   codigo: string
   nombre: string
+  /** Cómo se le dice: «Pala 3», «Espesador de relaves 2». */
+  corto: string
   sector: string
   estado: EstadoEquipo
   criticidad: 'alta' | 'media' | 'baja'
   /** Disponibilidad del mes hasta el corte (0 a 1). */
   disponibilidad: number
   nota?: string
+  /** Desde cuándo está así, en horas antes del corte. */
+  desde?: number
   /** Una flota se muestra como un solo renglón. */
   flota?: { total: number; operativos: number }
 }
@@ -83,6 +87,19 @@ export interface SectorDemo {
 export interface Distrito {
   sectores: SectorDemo[]
   cobreFino: Kpi
+}
+
+/** El nombre corto de cada tipo; los que tienen varios llevan su número. */
+const CORTOS: Record<string, string> = {
+  PA: 'Pala #', CF: 'Cargador #', PE: 'Perforadora #', BU: 'Bulldozer #', MO: 'Motoniveladora #', CH: 'Chancador #', CV: 'Correa #',
+  MS: 'Molino SAG #', MB: 'Molino de bolas #', CI: 'Ciclones #', FL: 'Flotación #', CO: 'Columnas', ES: 'Espesador de concentrado #', ER: 'Espesador de relaves #',
+  BR: 'Bomba de agua #', BA: 'Barcaza', CR: 'Ciclones de arena', RI: 'Riego #', AP: 'Apilador', PS: 'Piscina de solución',
+  SX: 'Tren SX #', EW: 'Electroobtención', RC: 'Rectificadores', GE: 'Grupo electrógeno', PT: 'Agua potable',
+  FI: 'Filtro #', BC: 'Bodega de concentrado', CB: 'Cargador de barcos', DS: 'Desaladora #', BI: 'Bombas de impulsión',
+}
+const corto = (codigo: string) => {
+  const [tipo, n] = codigo.split('-')
+  return CORTOS[tipo].replace('#', String(Number(n)))
 }
 
 type Base = [codigo: string, nombre: string, criticidad: Equipo['criticidad']]
@@ -145,38 +162,53 @@ const EQUIPOS: Record<string, Base[]> = {
     ['EW-01', 'Nave de electroobtención', 'alta'],
     ['RC-01', 'Rectificador', 'alta'],
   ],
+  'puerto-coloso': [
+    ['ES-03', 'Espesador de concentrado del puerto', 'alta'],
+    ...[1, 2, 3].map((i): Base => [`FI-0${i}`, 'Filtro de concentrado', 'alta']),
+    ['BC-01', 'Bodega de concentrado', 'media'],
+    ['CV-06', 'Correa de embarque', 'alta'],
+    ['CB-01', 'Cargador de barcos', 'alta'],
+    ['DS-01', 'Tren de ósmosis inversa', 'alta'],
+    ['DS-02', 'Tren de ósmosis inversa', 'alta'],
+    ['BI-01', 'Bombas de impulsión de agua a la mina', 'alta'],
+  ],
   campamento: [
     ['GE-01', 'Grupo electrógeno de respaldo', 'media'],
     ['PT-01', 'Planta de agua potable', 'media'],
   ],
 }
 
-/** Lo que pasa al corte, igual en todas las vistas: estado, nota y alerta de cada equipo con novedad. */
-const NOVEDADES: { codigo: string; estado: EstadoEquipo; nota: string; alerta?: Alerta['gravedad'] }[] = [
-  { codigo: 'PA-03', estado: 'falla', nota: 'Falla del sistema de levante desde las 14:20.', alerta: 'falla' },
-  { codigo: 'PE-04', estado: 'mantencion', nota: 'Mantención preventiva de 500 horas.' },
-  { codigo: 'BU-02', estado: 'mantencion', nota: 'Cambio de cuchilla; el botadero sur trabaja con un bulldozer menos.' },
+/** Lo que pasa al corte, igual en todas las vistas: estado, nota y alerta de cada equipo con novedad, y desde cuándo (en
+ * horas antes del corte): el proceso lo usa para mostrar cómo era antes. */
+export const NOVEDADES: { codigo: string; estado: EstadoEquipo; nota: string; alerta?: Alerta['gravedad']; desde: number }[] = [
+  { codigo: 'PA-03', estado: 'falla', nota: 'Falla del sistema de levante desde las 14:20.', alerta: 'falla', desde: 5.7 },
+  { codigo: 'PE-04', estado: 'mantencion', nota: 'Mantención preventiva de 500 horas.', desde: 9 },
+  { codigo: 'BU-02', estado: 'mantencion', nota: 'Cambio de cuchilla; el botadero sur trabaja con un bulldozer menos.', desde: 4 },
   {
     codigo: 'CV-03',
     estado: 'operativo',
     nota: 'Desalineamiento: trabaja al 90 % de su velocidad hasta el cambio de polines del turno A.',
     alerta: 'atencion',
+    desde: 26,
   },
-  { codigo: 'MB-23', estado: 'mantencion', nota: 'Cambio programado de revestimientos.' },
+  { codigo: 'MB-23', estado: 'mantencion', nota: 'Cambio programado de revestimientos.', desde: 12 },
   {
     codigo: 'CI-03',
     estado: 'operativo',
     nota: 'Presión alta en la batería: el producto sale más grueso y baja la recuperación.',
     alerta: 'atencion',
+    desde: 17,
   },
-  { codigo: 'BR-02', estado: 'mantencion', nota: 'Cambio de sellos: se recupera menos agua de la laguna.', alerta: 'atencion' },
-  { codigo: 'RI-02', estado: 'detenido', nota: 'Detenido mientras se arma el nuevo módulo de la pila.' },
+  { codigo: 'BR-02', estado: 'mantencion', nota: 'Cambio de sellos: se recupera menos agua de la laguna.', alerta: 'atencion', desde: 10 },
+  { codigo: 'RI-02', estado: 'detenido', nota: 'Detenido mientras se arma el nuevo módulo de la pila.', desde: 62 },
+  { codigo: 'FI-02', estado: 'mantencion', nota: 'Cambio de telas. Los otros dos filtros alcanzan para lo que llega hoy.', desde: 7 },
 ]
 
 const FLOTAS: Record<string, Equipo> = {
   'rajo-escondida': {
     codigo: 'CA',
     nombre: 'Camiones de extracción',
+    corto: 'Camiones',
     sector: 'rajo-escondida',
     estado: 'operativo',
     criticidad: 'alta',
@@ -186,6 +218,7 @@ const FLOTAS: Record<string, Equipo> = {
   'rajo-norte': {
     codigo: 'CA-A',
     nombre: 'Camiones autónomos',
+    corto: 'Camiones autónomos',
     sector: 'rajo-norte',
     estado: 'operativo',
     criticidad: 'alta',
@@ -230,11 +263,13 @@ function equipos(sector: string, azar: Flujo): Equipo[] {
     return {
       codigo,
       nombre,
+      corto: corto(codigo),
       sector,
       estado,
       criticidad,
       disponibilidad: Math.min(0.99, Math.max(0.6, base)),
       nota: n?.nota,
+      desde: n?.desde,
     }
   })
   const flota = FLOTAS[sector]
@@ -248,7 +283,7 @@ export function generarDistrito(semilla = 2026): Distrito {
     const alertas: Alerta[] = NOVEDADES.filter((n) => n.alerta && eq.some((e) => e.codigo === n.codigo)).map((n) => ({
       sector: def.id,
       gravedad: n.alerta!,
-      texto: `${n.codigo}: ${n.nota}`,
+      texto: n.nota,
       equipo: n.codigo,
     }))
     return { def, kpi: kpi(def.kpi, def.cumplimientoCorte, azar), equipos: eq, alertas }
@@ -277,3 +312,6 @@ export function generarDistrito(semilla = 2026): Distrito {
 }
 
 export const DISTRITO = generarDistrito()
+
+/** Todos los equipos, por su código. */
+export const EQUIPO = new Map(DISTRITO.sectores.flatMap((s) => s.equipos.map((e) => [e.codigo, e] as const)))

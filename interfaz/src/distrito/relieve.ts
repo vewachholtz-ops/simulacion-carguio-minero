@@ -39,6 +39,9 @@ export const FINURA_GRILLA = 3
 export interface Camino {
   sector: string
   camiones: number
+  /** Los equipos de sus dos puntas: donde vacían (el primer punto) y donde cargan (el último). */
+  descarga: string
+  carga: string
   /** El eje: x y z de la escena, y la cota en metros sobre el mar, cada unos 12 m. */
   puntos: [x: number, z: number, cota: number][]
 }
@@ -47,8 +50,8 @@ export interface Camino {
 export interface Entorno {
   xs: number[]
   zs: number[]
-  /** La columna y las filas donde empieza y termina el hueco; hacia el este llega hasta el final. */
-  columna: number
+  /** Las columnas y las filas donde empieza y termina el hueco. */
+  columnas: [number, number]
   filas: [number, number]
   alturas: Float32Array
 }
@@ -165,7 +168,7 @@ export async function cargarRelieve(base: string): Promise<Relieve> {
     entorno: {
       xs,
       zs,
-      columna: hueco.columna,
+      columnas: hueco.columnas,
       filas: hueco.filas,
       alturas: aCotas(crudoEntorno, xs.length * zs.length, cotaMin, meta.escalaAltura, 'entorno.bin'),
     },

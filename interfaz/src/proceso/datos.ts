@@ -1,7 +1,8 @@
 // El proceso del distrito, del rajo al puerto: las etapas del diagrama, los flujos que las unen y las variables DEMO de
 // cada una (el valor al corte, su rango y la serie hora a hora de los últimos 7 días). Los equipos son los mismos, con
-// los mismos códigos y estados, que en el distrito 3D: se leen de DISTRITO.
-import { DISTRITO, type Equipo } from '../distrito/demo'
+// los mismos códigos y estados, que en el distrito 3D: se leen de DISTRITO. Cuando algo se sale de rango es por una novedad
+// de un equipo, y parte a la hora en que empezó esa novedad: así la línea de tiempo cuenta una sola historia.
+import { CORTE, DISTRITO, type Equipo, type EstadoEquipo, NOVEDADES } from '../distrito/demo'
 import { Flujo } from '../modelo/azar'
 
 export type Area = 'mina' | 'molienda' | 'flotacion' | 'relaves' | 'oxidos' | 'puerto'
@@ -53,6 +54,8 @@ export interface Variable {
   /** 168 lecturas, una por hora, de la más antigua a la del corte. */
   serie: number[]
   estado: 'en-rango' | 'fuera'
+  /** El equipo cuya novedad la mueve, si hay uno. */
+  causa?: string
 }
 
 export interface Etapa {
@@ -88,8 +91,13 @@ interface DefVariable {
   rango: [number, number]
   /** El valor normal (al centro de su variación). */
   base: number
-  /** Al corte: cuánto se aleja del base (en fracción), para las que están fuera de rango. */
+  /** Al corte: cuánto se aleja del base (en fracción), y el equipo que lo causa. */
   corte?: number
+  causa?: string
+  /** Es una cuenta de cosas: salta de un número a otro, sin ruido. */
+  entera?: boolean
+  /** Cuántas horas tarda en sentirse desde que empieza la novedad, y cuántas en llegar a su valor del corte. */
+  demora?: [parte: number, llega: number]
 }
 
 interface DefEtapa extends Omit<Etapa, 'equipos' | 'variables'> {
@@ -98,7 +106,8 @@ interface DefEtapa extends Omit<Etapa, 'equipos' | 'variables'> {
 }
 
 const EQUIPO = new Map(DISTRITO.sectores.flatMap((s) => s.equipos.map((e) => [e.codigo, e] as const)))
-const pref = (...prefijos: string[]) => [...EQUIPO.keys()].filter((c) => prefijos.some((p) => c.startsWith(p)))
+/** Los códigos con esos prefijos; los del puerto van aparte, que algunos se repiten. */
+const pref = (...prefijos: string[]) => [...EQUIPO.values()].filter((e) => e.sector !== 'puerto-coloso' && prefijos.some((p) => e.codigo.startsWith(p))).map((e) => e.codigo)
 
 const ETAPAS: DefEtapa[] = [
   {
@@ -111,10 +120,10 @@ const ETAPAS: DefEtapa[] = [
     y: 150,
     sector: 'rajo-escondida',
     descripcion: 'Escondida y Escondida Norte. Las palas cargan los camiones: el sulfuro va al chancado, el óxido y la baja ley a las pilas.',
-    codigos: ['CA', 'CA-A', ...pref('PA-')],
+    codigos: ['CA', 'CA-A', ...pref('PA-', 'CF-', 'PE-', 'BU-', 'MO-')],
     variables: [
-      { nombre: 'Movimiento del día', unidad: 'kt', decimales: 0, rango: [1000, 1300], base: 1175, corte: -0.16 },
-      { nombre: 'Palas operativas', unidad: 'de 11', decimales: 0, rango: [10, 11], base: 11, corte: -0.09 },
+      { nombre: 'Movimiento del día', unidad: 'kt', decimales: 0, rango: [1000, 1300], base: 1175, corte: -0.16, causa: 'PA-03', demora: [0, 5] },
+      { nombre: 'Palas operativas', unidad: 'de 11', decimales: 0, rango: [10, 11], base: 11, corte: -1 / 11, entera: true, causa: 'PA-03', demora: [0, 1] },
     ],
   },
   {
@@ -129,7 +138,7 @@ const ETAPAS: DefEtapa[] = [
     descripcion: 'Tres chancadores giratorios reciben a los camiones y dejan el mineral bajo 20 cm.',
     codigos: pref('CH-'),
     variables: [
-      { nombre: 'Mineral chancado', unidad: 't/h', decimales: 0, rango: [17_000, 19_500], base: 18_300, corte: -0.04 },
+      { nombre: 'Mineral chancado', unidad: 't/h', decimales: 0, rango: [17_000, 19_500], base: 18_300, corte: -0.04, causa: 'CV-03', demora: [1, 4] },
       { nombre: 'Nivel del buzón CH-02', unidad: '%', decimales: 0, rango: [30, 85], base: 62 },
     ],
   },
@@ -145,7 +154,7 @@ const ETAPAS: DefEtapa[] = [
     descripcion: 'Las correas llevan el mineral chancado a los acopios de gruesos, uno por concentradora.',
     codigos: pref('CV-'),
     variables: [
-      { nombre: 'Velocidad de CV-03', unidad: '%', decimales: 0, rango: [95, 100], base: 100, corte: -0.1 },
+      { nombre: 'Velocidad de CV-03', unidad: '%', decimales: 0, rango: [95, 100], base: 97.8, corte: -0.08, causa: 'CV-03', demora: [0, 1] },
       { nombre: 'Nivel de los acopios', unidad: '%', decimales: 0, rango: [35, 90], base: 66 },
     ],
   },
@@ -161,7 +170,7 @@ const ETAPAS: DefEtapa[] = [
     descripcion: 'Tres molinos SAG muelen el mineral con bolas de acero y el mismo mineral; lo grueso vuelve como pebbles.',
     codigos: pref('MS-'),
     variables: [
-      { nombre: 'Alimentación fresca', unidad: 't/h', decimales: 0, rango: [17_500, 19_500], base: 18_600, corte: -0.055 },
+      { nombre: 'Alimentación fresca', unidad: 't/h', decimales: 0, rango: [17_500, 19_500], base: 18_600, corte: -0.055, causa: 'CV-03', demora: [4, 8] },
       { nombre: 'Potencia de MS-03', unidad: 'MW', decimales: 1, rango: [21, 26], base: 24 },
     ],
   },
@@ -177,8 +186,8 @@ const ETAPAS: DefEtapa[] = [
     descripcion: 'Los molinos de bolas terminan la molienda; los hidrociclones devuelven lo grueso y dejan pasar lo fino a flotación.',
     codigos: pref('MB-', 'CI-'),
     variables: [
-      { nombre: 'Presión en CI-03', unidad: 'kPa', decimales: 0, rango: [70, 95], base: 84, corte: 0.24 },
-      { nombre: 'Tamaño del producto (P80)', unidad: 'µm', decimales: 0, rango: [150, 210], base: 185, corte: 0.2 },
+      { nombre: 'Presión en CI-03', unidad: 'kPa', decimales: 0, rango: [70, 95], base: 84, corte: 0.24, causa: 'CI-03', demora: [0, 5] },
+      { nombre: 'Tamaño del producto (P80)', unidad: 'µm', decimales: 0, rango: [150, 210], base: 185, corte: 0.2, causa: 'CI-03', demora: [1, 7] },
     ],
   },
   {
@@ -193,7 +202,7 @@ const ETAPAS: DefEtapa[] = [
     descripcion: 'En las celdas, el sulfuro de cobre se pega a las burbujas y sale con la espuma; lo demás es relave.',
     codigos: pref('FL-'),
     variables: [
-      { nombre: 'Recuperación de cobre', unidad: '%', decimales: 1, rango: [84, 90], base: 87.5, corte: -0.045 },
+      { nombre: 'Recuperación de cobre', unidad: '%', decimales: 1, rango: [84, 90], base: 87.5, corte: -0.045, causa: 'CI-03', demora: [3, 9] },
       { nombre: 'Ley del concentrado primario', unidad: '% Cu', decimales: 1, rango: [10, 16], base: 13 },
     ],
   },
@@ -231,7 +240,7 @@ const ETAPAS: DefEtapa[] = [
     simbolo: 'ducto',
     x: 1160,
     y: 360,
-    sector: 'laguna-seca',
+    sector: 'puerto-coloso',
     descripcion: 'El concentrado baja por gravedad unos 170 km, desde 3.100 m de altura hasta el puerto Coloso.',
     codigos: [],
     variables: [{ nombre: 'Caudal', unidad: 'm³/h', decimales: 0, rango: [380, 470], base: 430 }],
@@ -244,10 +253,13 @@ const ETAPAS: DefEtapa[] = [
     simbolo: 'puerto',
     x: 1160,
     y: 575,
-    sector: 'laguna-seca',
-    descripcion: 'Los filtros dejan el concentrado con poca humedad y se embarca. Junto al puerto están las desaladoras.',
-    codigos: [],
-    variables: [{ nombre: 'Humedad del concentrado', unidad: '%', decimales: 1, rango: [8, 9.5], base: 8.8 }],
+    sector: 'puerto-coloso',
+    descripcion: 'Los filtros dejan el concentrado casi seco, la bodega lo guarda bajo techo y el cargador lo pone en el barco.',
+    codigos: ['ES-03', 'FI-01', 'FI-02', 'FI-03', 'BC-01', 'CV-06', 'CB-01'],
+    variables: [
+      { nombre: 'Humedad del concentrado', unidad: '%', decimales: 1, rango: [8, 9.5], base: 8.8 },
+      { nombre: 'Concentrado filtrado', unidad: 't/h', decimales: 0, rango: [260, 350], base: 305, corte: -0.17, causa: 'FI-02', demora: [0, 2] },
+    ],
   },
   {
     id: 'espesador-rel',
@@ -274,7 +286,7 @@ const ETAPAS: DefEtapa[] = [
     descripcion: 'El relave se deposita en el tranque; las bombas devuelven el agua clara de la laguna a la planta.',
     codigos: pref('BR-', 'BA-', 'CR-'),
     variables: [
-      { nombre: 'Agua recuperada', unidad: 'l/s', decimales: 0, rango: [1750, 2050], base: 1900, corte: -0.065 },
+      { nombre: 'Agua recuperada', unidad: 'l/s', decimales: 0, rango: [1750, 2050], base: 1900, corte: -0.065, causa: 'BR-02', demora: [0, 3] },
       { nombre: 'Revancha del muro', unidad: 'm', decimales: 1, rango: [3, 6], base: 4.6 },
     ],
   },
@@ -282,14 +294,14 @@ const ETAPAS: DefEtapa[] = [
     id: 'agua',
     nombre: 'Agua desalada',
     corto: 'Agua desalada',
-    area: 'relaves',
+    area: 'puerto',
     simbolo: 'agua',
     x: 980,
     y: 575,
-    sector: 'relaves',
-    descripcion: 'Las desaladoras de Coloso bombean agua de mar desalada hasta la mina por acueductos de unos 170 km.',
-    codigos: [],
-    variables: [{ nombre: 'Agua desalada recibida', unidad: 'l/s', decimales: 0, rango: [2900, 3500], base: 3220 }],
+    sector: 'puerto-coloso',
+    descripcion: 'La desaladora de Coloso le quita la sal al agua de mar, y las bombas la suben unos 170 km hasta la mina.',
+    codigos: ['DS-01', 'DS-02', 'BI-01'],
+    variables: [{ nombre: 'Agua desalada enviada', unidad: 'l/s', decimales: 0, rango: [2900, 3500], base: 3220 }],
   },
   {
     id: 'pilas',
@@ -357,31 +369,100 @@ export const TRAMOS: Tramo[] = [
   { desde: 'sx', hasta: 'ew', corriente: 'solucion' },
 ]
 
-export const CORTE_PROCESO = '20 dic 2026 · 20:00'
+export const CORTE_PROCESO = CORTE.texto
+/** La última de las 168 horas: la del corte. */
+export const HORA_CORTE = 167
+
+/** A qué hora de la serie empezó la novedad de un equipo; Infinity si no tiene. */
+export const desdeHora = (codigo: string) => {
+  const n = NOVEDADES.find((x) => x.codigo === codigo)
+  return n ? HORA_CORTE - n.desde : Infinity
+}
 
 function variable(d: DefVariable, azar: Flujo): Variable {
   const serie: number[] = []
   const amplitud = (d.rango[1] - d.rango[0]) * 0.14
+  const inicio = d.causa ? desdeHora(d.causa) + (d.demora?.[0] ?? 0) : 150
+  const tarda = Math.max(0.5, Math.min(d.demora ? d.demora[1] - d.demora[0] : 17, HORA_CORTE - inicio))
   let ruido = 0
-  for (let h = 0; h < 168; h++) {
+  for (let h = 0; h <= HORA_CORTE; h++) {
     ruido = ruido * 0.82 + azar.normal(0, amplitud * 0.5)
     const diario = Math.sin(((h % 24) / 24) * Math.PI * 2) * amplitud * 0.35
-    // si al corte está fuera de rango, se va desviando en las últimas horas
-    const deriva = d.corte ? d.base * d.corte * Math.max(0, (h - 150) / 17) : 0
-    serie.push(d.base + ruido + diario + deriva)
+    // desde que empieza la novedad que la mueve, se va desviando hasta su valor del corte
+    const llega = Math.min(1, Math.max(0, (h - inicio) / tarda))
+    const deriva = d.corte ? d.base * d.corte * llega : 0
+    if (d.entera) serie.push(Math.round(d.base + (llega > 0 ? d.base * d.corte! : 0)))
+    else serie.push(d.base + (ruido + diario) * (1 - 0.55 * (d.corte ? llega : 0)) + deriva)
   }
-  if (d.corte) serie[167] = d.base * (1 + d.corte)
-  const valor = serie[167]
-  return {
-    nombre: d.nombre,
-    unidad: d.unidad,
-    decimales: d.decimales,
-    rango: d.rango,
-    valor,
-    serie,
-    estado: valor < d.rango[0] || valor > d.rango[1] ? 'fuera' : 'en-rango',
-  }
+  if (d.corte) serie[HORA_CORTE] = d.base * (1 + d.corte)
+  return { nombre: d.nombre, unidad: d.unidad, decimales: d.decimales, rango: d.rango, valor: serie[HORA_CORTE], serie, estado: estadoDe(serie[HORA_CORTE], d.rango), causa: d.causa }
 }
+
+function estadoDe(valor: number, [lo, hi]: [number, number]): Variable['estado'] {
+  return valor < lo || valor > hi ? 'fuera' : 'en-rango'
+}
+
+/** Una variable a cierta hora de los 7 días. */
+export function lectura(v: Variable, h: number) {
+  const valor = v.serie[h]
+  return { valor, estado: estadoDe(valor, v.rango) }
+}
+
+/** Cómo estaba un equipo a cierta hora: antes de su novedad, operando y sin nota. */
+export function equipoEn(e: Equipo, h: number): { estado: EstadoEquipo; nota?: string } {
+  return h >= desdeHora(e.codigo) ? { estado: e.estado, nota: e.nota } : { estado: 'operativo' }
+}
+
+/** Cuándo fue una hora de la serie: el día del mes, el de la semana y la hora. La del corte es el domingo 20 a las 20:00. */
+export function momento(h: number) {
+  const horas = HORA_CORTE - h
+  const total = CORTE.dia * 24 + Number(CORTE.hora.slice(0, 2)) - horas
+  const dia = Math.floor(total / 24)
+  // el 20 de diciembre de 2026 fue domingo
+  const semana = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][(((dia - 20) % 7) + 7) % 7]
+  return { dia, semana, hora: `${String(total % 24).padStart(2, '0')}:00` }
+}
+
+/** Lo que mueve el proceso: la novedad de un equipo y lo que se siente aguas abajo, de lo más cercano a lo más lejano. */
+export interface Causa {
+  codigo: string
+  titulo: string
+  porque: string
+  efectos: [etapa: string, cual: number][]
+}
+
+export const CAUSAS: Causa[] = [
+  {
+    codigo: 'CI-03',
+    titulo: 'Presión alta en los ciclones de OGP1',
+    porque: 'Con más presión, el producto sale más grueso. Lo grueso no flota bien, y ese cobre se va en el relave.',
+    efectos: [['ciclones', 0], ['ciclones', 1], ['flotacion', 0]],
+  },
+  {
+    codigo: 'PA-03',
+    titulo: 'La Pala 3 está detenida',
+    porque: 'Hay un frente menos cargando camiones, y el rajo mueve menos roca.',
+    efectos: [['rajos', 1], ['rajos', 0]],
+  },
+  {
+    codigo: 'CV-03',
+    titulo: 'La Correa 3 va más lento',
+    porque: 'Está desalineada y trabaja al 90 %. Llega menos mineral del rajo Norte, y a los molinos les entra menos.',
+    efectos: [['acopios', 0], ['chancado', 0], ['sag', 0]],
+  },
+  {
+    codigo: 'FI-02',
+    titulo: 'Un filtro menos en el puerto',
+    porque: 'Se le cambian las telas. Mientras tanto, los otros dos filtran todo lo que llega.',
+    efectos: [['puerto', 1]],
+  },
+  {
+    codigo: 'BR-02',
+    titulo: 'Una bomba de agua menos en el tranque',
+    porque: 'Se le cambian los sellos. Vuelve menos agua a la planta, y hay que pedir más desalada.',
+    efectos: [['tranque', 0]],
+  },
+]
 
 export const ETAPAS_PROCESO: Etapa[] = ETAPAS.map(({ codigos, variables, ...e }) => {
   const azar = new Flujo(2026, `proceso-${e.id}`)
@@ -393,3 +474,5 @@ export const ETAPAS_PROCESO: Etapa[] = ETAPAS.map(({ codigos, variables, ...e })
 })
 
 export const ETAPA = new Map(ETAPAS_PROCESO.map((e) => [e.id, e]))
+/** La etapa de cada equipo. */
+export const ETAPA_DE = new Map(ETAPAS_PROCESO.flatMap((e) => e.equipos.map((q) => [q.codigo, e] as const)))

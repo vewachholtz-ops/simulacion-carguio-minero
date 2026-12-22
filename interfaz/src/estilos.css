@@ -54,6 +54,7 @@
   --alerta: #a86a00;
   --alerta-tinte: #f8edd5;
   /* lo que fluye en el diagrama de proceso */
+  --equipo: #e9b949;
   --flujo-mineral: #94683f;
   --flujo-pulpa: #687f8f;
   --flujo-concentrado: #b55a22;
@@ -101,6 +102,7 @@
   --falla-tinte: #3b1f1d;
   --alerta: #e8a34a;
   --alerta-tinte: #3a2a14;
+  --equipo: #b98a2a;
   --flujo-mineral: #c49065;
   --flujo-pulpa: #91a8b6;
   --flujo-concentrado: #e08a50;
@@ -198,6 +200,109 @@ input[type="range"] {
 .flujo-animado {
   animation: avanza 1.1s linear infinite;
 }
+.flujo-animado.quieto,
+.pieza-quieta * {
+  animation-play-state: paused !important;
+}
+
+/* las piezas de los planos detallados: lo que gira, tiembla o gotea */
+@keyframes pieza-rota {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pieza-gira {
+  to {
+    transform: translateY(var(--paso, 20px));
+  }
+}
+@keyframes pieza-tiembla {
+  50% {
+    transform: translate(0.7px, 0.9px);
+  }
+}
+@keyframes pieza-sube {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+@keyframes pieza-cae {
+  from {
+    transform: translateY(-3px);
+    opacity: 0.2;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+@keyframes pieza-rastra {
+  50% {
+    transform: scaleX(-1);
+  }
+}
+@keyframes pieza-prensa {
+  0%,
+  62%,
+  100% {
+    transform: scaleY(0.94);
+  }
+  74%,
+  88% {
+    transform: scaleY(1.14);
+  }
+}
+.pieza-rota {
+  animation: pieza-rota 2.4s linear infinite;
+}
+.pieza-gira {
+  animation: pieza-gira 1.3s linear infinite;
+}
+.pieza-tiembla {
+  animation: pieza-tiembla 0.24s linear infinite;
+}
+.pieza-burbujas {
+  animation: pieza-sube 2.1s ease-in infinite;
+}
+.pieza-gotas {
+  animation: pieza-cae 1.5s ease-in infinite;
+}
+.pieza-rastra {
+  animation: pieza-rastra 9s ease-in-out infinite;
+}
+.pieza-prensa {
+  animation: pieza-prensa 7s ease-in-out infinite;
+}
+@keyframes entra-plano {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+.entra-plano {
+  animation: entra-plano 0.35s ease-out;
+}
+.nodo:hover .fondo-nodo,
+.nodo:focus-visible .fondo-nodo {
+  stroke: var(--acento);
+}
+@media (prefers-reduced-motion: reduce) {
+  .flujo-animado,
+  [class^='pieza-'] {
+    animation: none !important;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -206,5 +311,23 @@ input[type="range"] {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* la barra de la parada actual del recorrido se va llenando */
+.avance-parada {
+  animation: avance-parada linear both;
+}
+@keyframes avance-parada {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avance-parada {
+    animation: none;
   }
 }

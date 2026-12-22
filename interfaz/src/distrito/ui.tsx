@@ -1,7 +1,7 @@
 // Piezas chicas del distrito: el color de cada estado, la pastilla de estado y cómo se escribe un indicador.
 import { NB, numero } from '../lib/formato'
 import { cn } from '../lib/utiles'
-import { type Estado, ESTADOS, type EstadoEquipo, ESTADOS_EQUIPO, type Kpi } from './demo'
+import { type Estado, ESTADOS, type EstadoEquipo, type Kpi } from './demo'
 
 export const COLOR_ESTADO: Record<Estado, string> = {
   'en-plan': 'var(--acento)',
@@ -23,18 +23,9 @@ export function Punto({ color, className }: { color: string; className?: string 
 export function PastillaEstado({ estado, className }: { estado: Estado; className?: string }) {
   const fondo = { 'en-plan': 'bg-acento-tinte', atencion: 'bg-alerta-tinte', 'bajo-plan': 'bg-falla-tinte' }[estado]
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold', fondo, className)} style={{ color: COLOR_ESTADO[estado] }}>
+    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap', fondo, className)} style={{ color: COLOR_ESTADO[estado] }}>
       <Punto color={COLOR_ESTADO[estado]} className="size-1.5" />
       {ESTADOS[estado].texto}
-    </span>
-  )
-}
-
-export function EstadoDeEquipo({ estado }: { estado: EstadoEquipo }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <Punto color={COLOR_EQUIPO[estado]} />
-      {ESTADOS_EQUIPO[estado]}
     </span>
   )
 }

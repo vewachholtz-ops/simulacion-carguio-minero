@@ -21,12 +21,13 @@ La mina cambió desde que se tomó el relieve. Los rajos se rehacen desde la fot
 bajan los camiones y la dirección de sus bancos dicen la forma; la profundidad sale de suponer que el camino
 baja parejo. El tranque sube hasta su orilla de hoy.
 
-Uso, con el .tif del grado que cubre el distrito (S25 W070 para Escondida), bajado de
+Uso, con los .tif de los grados que cubren el distrito y sus alrededores (S25 W070 y S25 W069 para
+Escondida), bajados de
 https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S25_00_W070_00_DEM/ , y la foto en una
 o más franjas de norte a sur (la de Escondida es del 18 de diciembre de 2026: bandas B04, B03 y B02 de
 Sentinel-2 L2A, con la reflectancia de 0 a 0,6 llevada a 0-255, desde planetarycomputer.microsoft.com):
 
-    uv run --with rasterio python scripts/relieve.py DEM.tif --foto norte.png sur.png
+    uv run --with rasterio python scripts/relieve.py W070.tif W069.tif --foto norte.png sur.png
 
 Relieve: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH
 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
@@ -44,7 +45,7 @@ import numpy as np
 import rasterio
 from matplotlib.path import Path as Contorno
 from PIL import Image, ImageDraw, ImageFilter
-from rasterio.windows import from_bounds
+from rasterio.merge import merge
 from scipy import ndimage, sparse
 from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
 from scipy.sparse.linalg import spsolve
@@ -59,9 +60,8 @@ M_POR_GRADO_LON_ECUADOR = 111_320.0
 
 # El sol cuando se tomó la foto (18 de diciembre de 2026, 14:37 UTC): hacia el este, arriba y hacia el sur.
 SOL_FOTO = np.array([0.4436, 0.8957, 0.031])
-# Hasta dónde llega el entorno, en metros desde el centro. Al este se corta con el encuadre: ahí termina el
-# archivo del relieve (69° O).
-ENTORNO = {"oeste": 45_000.0, "norte": 34_000.0, "sur": 45_000.0}
+# Hasta dónde llega el entorno, en metros desde el centro. Más allá, la bruma de la escena ya lo tapa todo.
+ENTORNO = {"oeste": 45_000.0, "este": 45_000.0, "norte": 34_000.0, "sur": 45_000.0}
 
 
 class Encuadre:
@@ -101,19 +101,26 @@ class Encuadre:
         return 2 * self.mitad_x / (nx - 1)
 
 
-def leer_dem(ruta: Path, e: Encuadre):
-    """El relieve en grados: el encuadre y su entorno, hasta donde llegue el archivo."""
-    with rasterio.open(ruta) as f:
-        oeste = max(f.bounds.left, e.lon0 - (ENTORNO["oeste"] + 500) / e.m_lon)
-        este = min(f.bounds.right, e.limites()[2])
-        sur = max(f.bounds.bottom, e.lat0 - (ENTORNO["sur"] + 500) / M_POR_GRADO_LAT)
-        norte = min(f.bounds.top, e.lat0 + (ENTORNO["norte"] + 500) / M_POR_GRADO_LAT)
-        ventana = from_bounds(oeste, sur, este, norte, f.transform).round_offsets().round_lengths()
-        dem = f.read(1, window=ventana).astype(np.float32)
-        transformada = f.window_transform(ventana)
-        nodata = f.nodata
-    if nodata is not None:
-        dem[dem == nodata] = np.nan
+def leer_dem(rutas: list[Path], e: Encuadre):
+    """El relieve en grados: el encuadre y su entorno, hasta donde lleguen los archivos, pegados en uno."""
+    archivos = [rasterio.open(r) for r in rutas]
+    t = archivos[0].transform
+
+    def en_la_grilla(valor: float, origen: float, paso: float) -> float:
+        # los bordes caen entre dos píxeles: así las alturas se copian tal cual, sin correrse
+        return origen + round((valor - origen) / paso) * paso
+
+    limites = (
+        max(min(f.bounds.left for f in archivos), e.lon0 - (ENTORNO["oeste"] + 500) / e.m_lon),
+        max(min(f.bounds.bottom for f in archivos), e.lat0 - (ENTORNO["sur"] + 500) / M_POR_GRADO_LAT),
+        min(max(f.bounds.right for f in archivos), e.lon0 + (ENTORNO["este"] + 500) / e.m_lon),
+        min(max(f.bounds.top for f in archivos), e.lat0 + (ENTORNO["norte"] + 500) / M_POR_GRADO_LAT),
+    )
+    limites = [en_la_grilla(v, (t.c, t.f)[k % 2], (t.a, t.e)[k % 2]) for k, v in enumerate(limites)]
+    pegado, transformada = merge(archivos, bounds=limites, nodata=np.nan, dtype="float32")
+    for f in archivos:
+        f.close()
+    dem = pegado[0]
     if np.isnan(dem).any():
         dem = np.where(np.isnan(dem), np.nanmedian(dem), dem)
     return dem, transformada
@@ -305,6 +312,7 @@ def tallar_caminos(h: np.ndarray, e: Encuadre, lugares: dict) -> tuple[np.ndarra
     paso = e.paso(nx)
     sal = h.copy()
     perfiles = []
+    tallados: list[np.ndarray] = []
     for d in (i for i in lugares["instalaciones"] if i["tipo"] == "camino"):
         eje, andado = recorrer(a_metros(d["puntos"], e), 6)
         # las esquinas del trazado, redondeadas
@@ -312,6 +320,14 @@ def tallar_caminos(h: np.ndarray, e: Encuadre, lugares: dict) -> tuple[np.ndarra
         en_px = (eje + np.array([e.mitad_x, e.mitad_z])) / paso
         z = ndimage.map_coordinates(sal, [en_px[:, 1], en_px[:, 0]], order=1, mode="nearest")
         z = ndimage.gaussian_filter1d(z, 6, mode="nearest")
+        # donde se junta con otro ya tallado, va a la misma cota: los dos empalman sin escalón
+        junto = np.zeros(len(z), dtype=bool)
+        if tallados:
+            previo = np.concatenate(tallados)
+            dist, cual = cKDTree(previo[:, :2]).query(eje)
+            junto = dist < 17
+            z[junto] = previo[cual[junto], 2]
+        fija = z[junto]
         tope = 0.10 * (andado[1] - andado[0])
         for _ in range(400):
             salto = np.diff(z)
@@ -320,6 +336,8 @@ def tallar_caminos(h: np.ndarray, e: Encuadre, lugares: dict) -> tuple[np.ndarra
                 break
             z[:-1] += exceso / 2
             z[1:] -= exceso / 2
+            z[junto] = fija
+        tallados.append(np.column_stack([eje, z]))
         # el terreno a menos de 17 m del eje toma su cota; hasta los 40 m, un talud
         (x0, z0), (x1, z1) = np.floor(en_px.min(0) - 6).astype(int), np.ceil(en_px.max(0) + 6).astype(int)
         gz, gx = np.mgrid[max(z0, 0) : min(z1, nz), max(x0, 0) : min(x1, nx)]
@@ -332,6 +350,8 @@ def tallar_caminos(h: np.ndarray, e: Encuadre, lugares: dict) -> tuple[np.ndarra
             {
                 "sector": d["sector"],
                 "camiones": d["camiones"],
+                "descarga": d["descarga"],
+                "carga": d["carga"],
                 "puntos": [[round(float(v), 1) for v in p] for p in np.column_stack([eje, z])[::2]],
             }
         )
@@ -398,12 +418,44 @@ def alisar(h: np.ndarray, e: Encuadre, explanadas: list[dict]) -> np.ndarray:
     return sal
 
 
+def nivelar(h: np.ndarray, e: Encuadre, lugares: dict) -> np.ndarray:
+    """El suelo de cada equipo, plano: un rectángulo a una sola cota que se funde con el terreno de alrededor.
+
+    Donde dos se tocan, cada uno manda en lo suyo y entre medio queda un talud.
+    """
+    nz, nx = h.shape
+    paso = e.paso(nx)
+    suma = np.zeros_like(h, dtype=np.float64)
+    pesos = np.zeros_like(suma)
+    resto = np.ones_like(suma)
+    for d in lugares["nivelar"]:
+        cx, cz = e.xz(d["lon"], d["lat"])
+        alcance = math.hypot(d["largo"], d["ancho"]) / 2 + d["borde"]
+        i0, i1 = (int(np.clip((cx + s * alcance + e.mitad_x) / paso, 0, nx - 1)) for s in (-1, 1))
+        j0, j1 = (int(np.clip((cz + s * alcance + e.mitad_z) / paso, 0, nz - 1)) for s in (-1, 1))
+        z, x = np.mgrid[j0 : j1 + 1, i0 : i1 + 1] * paso
+        x, z = x - e.mitad_x - cx, z - e.mitad_z - cz
+        giro = math.radians(d["giro"])
+        u = np.abs(x * math.cos(giro) - z * math.sin(giro)) - d["largo"] / 2
+        v = np.abs(x * math.sin(giro) + z * math.cos(giro)) - d["ancho"] / 2
+        dist = np.hypot(np.maximum(u, 0), np.maximum(v, 0))
+        zona = np.s_[j0 : j1 + 1, i0 : i1 + 1]
+        cota = d.get("cota", float(np.median(h[zona][dist == 0])))
+        w = 1 - suave(0, d["borde"], dist)
+        k = w / (dist + 0.5) ** 2
+        suma[zona] += cota * k
+        pesos[zona] += k
+        resto[zona] *= 1 - w
+    return np.where(pesos > 0, h * resto + suma / np.maximum(pesos, 1e-12) * (1 - resto), h).astype(h.dtype)
+
+
 def poner_al_dia(h: np.ndarray, lum: np.ndarray, e: Encuadre, lugares: dict) -> tuple[np.ndarray, list[dict]]:
     """El relieve de 2011-2015 con lo que la foto muestra que cambió, y los caminos tallados."""
     h = alisar(h, e, lugares["explanadas"])
     h = seguir_la_foto(h, lum, e, lugares)
     h = muros(rellenar_tranque(h, e, lugares["areas"]), e, lugares)
     h = levantar(h, e, lugares["plataformas"])
+    h = nivelar(h, e, lugares)
     return tallar_caminos(h, e, lugares)
 
 
@@ -499,18 +551,22 @@ def rasgos(h: np.ndarray, paso_m: float) -> np.ndarray:
     return np.stack([unos, alto, alto**2, pend, pend**2, lomo, alto * pend], axis=-1)
 
 
-def ejes_entorno(e: Encuadre, paso_m: float) -> tuple[np.ndarray, np.ndarray, int, int, int]:
-    """Las columnas y filas de la malla del entorno. Las líneas del encuadre caen justo en la grilla."""
+def ejes_entorno(e: Encuadre, paso_m: float) -> tuple[np.ndarray, np.ndarray, tuple, tuple]:
+    """Las columnas y filas de la malla del entorno, y en cuáles empieza y termina el encuadre: sus líneas
+    caen justo en la grilla."""
 
-    def tramo(a: float, b: float) -> np.ndarray:
-        return np.linspace(a, b, round((b - a) / paso_m) + 1)
+    def eje(antes: float, mitad: float, despues: float) -> tuple[np.ndarray, tuple[int, int]]:
+        tramos = [
+            np.linspace(a, b, round((b - a) / paso_m) + 1)
+            for a, b in ((-antes, -mitad), (-mitad, mitad), (mitad, despues))
+        ]
+        desde = len(tramos[0]) - 1
+        hasta = desde + len(tramos[1]) - 1
+        return np.concatenate([tramos[0][:-1], tramos[1][:-1], tramos[2]]), (desde, hasta)
 
-    oeste, dentro_x = tramo(-ENTORNO["oeste"], -e.mitad_x), tramo(-e.mitad_x, e.mitad_x)
-    norte, dentro_z = tramo(-ENTORNO["norte"], -e.mitad_z), tramo(-e.mitad_z, e.mitad_z)
-    sur = tramo(e.mitad_z, ENTORNO["sur"])
-    xs = np.concatenate([oeste[:-1], dentro_x])
-    zs = np.concatenate([norte[:-1], dentro_z[:-1], sur])
-    return xs, zs, len(oeste) - 1, len(norte) - 1, len(norte) + len(dentro_z) - 2
+    xs, columnas = eje(ENTORNO["oeste"], e.mitad_x, ENTORNO["este"])
+    zs, filas = eje(ENTORNO["norte"], e.mitad_z, ENTORNO["sur"])
+    return xs, zs, columnas, filas
 
 
 def color_entorno(
@@ -568,6 +624,25 @@ def tranque_al_sur(color: np.ndarray, h: np.ndarray, paso: float, caja: tuple, n
     return color * (1 - m) + grises * m
 
 
+def color_en(color: np.ndarray, fil: np.ndarray, col: np.ndarray) -> np.ndarray:
+    """Los tres canales de una imagen en esas filas y columnas, que pueden ir con decimales."""
+    return np.stack([ndimage.map_coordinates(color[..., c], [fil, col], order=1) for c in range(3)], axis=-1)
+
+
+def fundir_borde(foto: np.ndarray, afuera: np.ndarray, paso: float, ancho_m: float = 1100) -> np.ndarray:
+    """La foto termina en una línea recta. Cerca del borde toma de a poco el tono de afuera, y su detalle se
+    va apagando, por un límite irregular: así no se nota dónde se acaba."""
+    fz, fx = foto.shape[:2]
+    i, j = np.meshgrid(np.arange(fx), np.arange(fz))
+    borde = np.minimum.reduce([i, fx - 1 - i, j, fz - 1 - j]) * paso
+    ruido = ndimage.gaussian_filter(np.random.default_rng(11).standard_normal((fz, fx)), 260 / paso)
+    peso = 1 - suave(0.12, 1, borde / ancho_m + 0.22 * ruido / ruido.std())
+    peso = np.maximum(peso, 1 - suave(0, 0.3, borde / ancho_m))[..., None]
+    base = ndimage.gaussian_filter(foto, (400 / paso, 400 / paso, 0))
+    detalle = np.clip(foto / np.maximum(base, 0.02), 0.4, 2.2) ** (1 - 0.75 * peso)
+    return np.clip(foto * (1 - peso) + afuera * detalle * peso, 0, 1)
+
+
 def miniatura(color: np.ndarray, e: Encuadre, lon: float, lat: float, radio_m: float) -> Image.Image:
     nz, nx = color.shape[:2]
     escala = 1 / e.paso(nx)
@@ -583,7 +658,7 @@ def miniatura(color: np.ndarray, e: Encuadre, lon: float, lat: float, radio_m: f
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("dem", type=Path, help="GeoTIFF de Copernicus GLO-30 que cubre el encuadre")
+    p.add_argument("dem", type=Path, nargs="+", help="los GeoTIFF de Copernicus GLO-30 que cubren la zona")
     p.add_argument("--foto", type=Path, nargs="+", required=True, help="la foto, en franjas de norte a sur")
     p.add_argument("--malla", type=int, default=801, help="puntos del lado largo de la malla 3D")
     p.add_argument("--textura", type=int, default=4096, help="píxeles del lado largo de la foto")
@@ -615,26 +690,29 @@ def main() -> None:
     eje_x, eje_z = np.linspace(-e.mitad_x, e.mitad_x, mx), np.linspace(-e.mitad_z, e.mitad_z, mz)
     malla = con_cambios(eje_x, eje_z)
 
-    # cada rajo, además, en una grilla tres veces más fina: columnas y filas de la malla que ocupa
+    # los rajos y las plantas, además, en una grilla tres veces más fina: qué columnas y filas de la malla
+    # ocupan
     rajos, finas = [], []
     esquina = np.array([e.mitad_x, e.mitad_z])
-    for a in (a for a in areas if a["tipo"] == "rajo"):
-        borde = a_metros(a["poligono"], e)
+    zonas = [(a["nombre"], a["poligono"], 220) for a in areas if a["tipo"] == "rajo"]
+    zonas += [(f["nombre"], f["esquinas"], 0) for f in lugares["finas"]]
+    for nombre, puntos, margen in zonas:
+        borde = a_metros(puntos, e)
         dx, dz = eje_x[1] - eje_x[0], eje_z[1] - eje_z[0]
-        i0, j0 = np.floor((borde.min(0) - 220 + esquina) / [dx, dz]).astype(int).clip(0)
-        i1, j1 = np.ceil((borde.max(0) + 220 + esquina) / [dx, dz]).astype(int)
+        i0, j0 = np.floor((borde.min(0) - margen + esquina) / [dx, dz]).astype(int).clip(0)
+        i1, j1 = np.ceil((borde.max(0) + margen + esquina) / [dx, dz]).astype(int)
         i1, j1 = min(i1, mx - 1), min(j1, mz - 1)
         fina = con_cambios(
             np.linspace(eje_x[i0], eje_x[i1], (i1 - i0) * 3 + 1),
             np.linspace(eje_z[j0], eje_z[j1], (j1 - j0) * 3 + 1),
         )
-        rajos.append({"nombre": a["nombre"], "columnas": [int(i0), int(i1)], "filas": [int(j0), int(j1)]})
+        rajos.append({"nombre": nombre, "columnas": [int(i0), int(i1)], "filas": [int(j0), int(j1)]})
         finas.append(fina.ravel())
     finas = np.concatenate(finas)
 
     # el entorno: la misma escala de alturas que el encuadre
     paso_ent = 250.0
-    xs, zs, c0, f0, f1 = ejes_entorno(e, paso_ent)
+    xs, zs, columnas, filas = ejes_entorno(e, paso_ent)
     h_ent = en_puntos(ndimage.gaussian_filter(dem, 2), transformada, e, xs, zs, 1)
 
     cota_min = float(np.floor(min(malla.min(), finas.min())))
@@ -650,9 +728,6 @@ def main() -> None:
     foto = revelar(foto)
     pareja = foto
     foto = dar_hondura(foto, al_dia, e, areas)
-    tx, tz = e.pixeles(args.textura)
-    color = ampliar(foto, tx, tz)
-    Image.fromarray(color).save(SALIDA / "color.webp", quality=80, method=6)
 
     # las normales, con el grano de la foto en los cerros (en la mina, el color ya trae el detalle)
     nnx, nnz = e.pixeles(args.normales)
@@ -675,12 +750,23 @@ def main() -> None:
     h_tex = en_puntos(ndimage.gaussian_filter(dem, 0.4), transformada, e, px, pz, 1)
     caja = (
         int(np.searchsorted(px, -e.mitad_x)),
-        ex,
+        int(np.searchsorted(px, e.mitad_x)),
         int(np.searchsorted(pz, -e.mitad_z)),
         int(np.searchsorted(pz, e.mitad_z)),
     )
     c_ent = color_entorno(pareja, h_foto, e.paso(fx), h_tex, ancho / (ex - 1), caja)
     c_ent = tranque_al_sur(c_ent, h_tex, ancho / (ex - 1), caja, enc["nivelTranque"])
+    # la foto se funde con ese color en sus cuatro bordes
+    paso_px, paso_pz = px[1] - px[0], pz[1] - pz[0]
+    col, fil = np.meshgrid(
+        (np.linspace(-e.mitad_x, e.mitad_x, fx) - px[0]) / paso_px,
+        (np.linspace(-e.mitad_z, e.mitad_z, fz) - pz[0]) / paso_pz,
+    )
+    afuera = color_en(c_ent, fil, col)
+    foto = fundir_borde(foto, afuera, e.paso(fx))
+    tx, tz = e.pixeles(args.textura)
+    color = ampliar(foto, tx, tz)
+    Image.fromarray(color).save(SALIDA / "color.webp", quality=80, method=6)
     c_ent = np.clip(c_ent * 255 + 0.5, 0, 255).astype(np.uint8)
     Image.fromarray(c_ent).save(SALIDA / "entorno.webp", quality=82, method=6)
     Image.fromarray(codificar(normales(h_tex, ancho / (ex - 1), exageracion))).save(
@@ -712,7 +798,7 @@ def main() -> None:
             "cotaMin": min_ent,
             "xs": [round(float(v), 1) for v in xs],
             "zs": [round(float(v), 1) for v in zs],
-            "hueco": {"columna": c0, "filas": [f0, f1]},
+            "hueco": {"columnas": columnas, "filas": filas},
         },
     }
     (SALIDA / "relieve.json").write_text(json.dumps(meta, ensure_ascii=False) + "\n", encoding="utf-8")
