@@ -61,8 +61,13 @@ def navegador():
         b.close()
 
 
-def _abrir(navegador, **opciones):
+# dibujar el relieve sin tarjeta gráfica puede tomar más de un minuto en un servidor ocupado (milisegundos)
+PACIENCIA = 150_000
+
+
+def _abrir(navegador, paciencia: int = 30_000, **opciones):
     pg = navegador.new_page(viewport={"width": 1280, "height": 900}, **opciones)
+    pg.set_default_timeout(paciencia)
     errores: list[str] = []
     pg.on("pageerror", lambda e: errores.append(str(e)))
     yield pg
@@ -78,7 +83,7 @@ def pagina(navegador):
 @pytest.fixture
 def gemelo(navegador):
     # sin tarjeta gráfica cada cuadro cuesta: con menos movimiento, la cámara salta en vez de volar
-    yield from _abrir(navegador, reduced_motion="reduce")
+    yield from _abrir(navegador, paciencia=PACIENCIA, reduced_motion="reduce")
 
 
 def _hora(pagina) -> str:
@@ -87,10 +92,10 @@ def _hora(pagina) -> str:
 
 def _escena(pagina, lugar: str = "distrito"):
     """Espera a que el relieve esté dibujado."""
-    pagina.locator(f"#{lugar} canvas").wait_for(timeout=90_000)
+    pagina.locator(f"#{lugar} canvas").wait_for(timeout=PACIENCIA)
     playwright.expect(
         pagina.get_by_role("status").filter(has_text=re.compile("Cargando|Bajando"))
-    ).to_have_count(0, timeout=90_000)
+    ).to_have_count(0, timeout=PACIENCIA)
 
 
 def _ficha(pagina, nombre: str):
@@ -115,7 +120,7 @@ def test_el_gemelo_abre_primero_y_se_toca_un_equipo(gemelo, url):
     assert gemelo.evaluate("location.hash") == "#distrito/rajo-escondida/PA-03"
     # de cerca se nombran sus partes
     sala = gemelo.locator("[data-escenario] [data-parte]", has_text="Sala de máquinas")
-    playwright.expect(sala).to_be_visible(timeout=60_000)
+    playwright.expect(sala).to_be_visible(timeout=PACIENCIA)
     migas = gemelo.get_by_role("navigation", name="Dónde estás")
     assert "Pala 3" in migas.inner_text()
     # la luz cambia sin romper nada, y la vista general deselecciona
@@ -126,6 +131,7 @@ def test_el_gemelo_abre_primero_y_se_toca_un_equipo(gemelo, url):
 
 def test_el_modo_mantencion_cambia_lo_que_dice_cada_sector(gemelo, url):
     gemelo.goto(url)
+    _escena(gemelo)
     lista = gemelo.get_by_role("navigation", name="Sectores del distrito")
     gemelo.get_by_role("radio", name="Mantención").click()
     assert "equipos fuera de servicio" in lista.inner_text()
@@ -146,13 +152,15 @@ def test_se_viaja_al_puerto_y_se_vuelve(gemelo, url):
     # de vuelta en la mina, las etiquetas de sus sectores están otra vez en el mapa
     playwright.expect(
         gemelo.locator("#distrito [data-escenario] button > span", has_text="Lixiviación").first
-    ).to_be_visible(timeout=30_000)
+    ).to_be_visible(timeout=PACIENCIA)
 
 
 def test_el_recorrido_avanza_parada_a_parada(gemelo, url):
     gemelo.goto(f"{url}#recorrido")
     _escena(gemelo)
     recorrido = gemelo.get_by_role("region", name="Recorrido guiado")
+    # en pausa, para que no avance solo mientras se prueba
+    recorrido.get_by_role("button", name="Pausar").click()
     assert "Escondida, en medio del desierto" in recorrido.inner_text()
     recorrido.get_by_role("button", name="Siguiente").click()
     assert "El rajo" in recorrido.inner_text()
@@ -178,7 +186,7 @@ def test_el_proceso_explica_sus_causas_y_lleva_al_equipo_en_3d(gemelo, url):
     gemelo.get_by_label("Hora que se mira").fill("100")
     assert "A esta hora no tenía nada" in ficha.inner_text()
     ficha.get_by_role("link", name="Verlo de cerca en 3D").click()
-    _ficha(gemelo, "Ciclones 3").wait_for(timeout=30_000)
+    _ficha(gemelo, "Ciclones 3").wait_for()
     assert gemelo.evaluate("location.hash") == "#distrito/laguna-seca/CI-03"
 
 

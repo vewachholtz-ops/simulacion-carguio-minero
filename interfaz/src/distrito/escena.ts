@@ -170,6 +170,7 @@ export class EscenaDistrito {
   private deriva = 0
   private paneles = { derecha: 0, abajo: 0 }
   private bruma = new THREE.Fog('#ffffff')
+  private llegada: (() => void) | null = null
   private rayo = new THREE.Raycaster()
   readonly grupo = new THREE.Group()
   /** El lado más largo del bloque, en metros: la escala de distancias de la cámara, la luz y la bruma. */
@@ -696,6 +697,12 @@ export class EscenaDistrito {
     this.ensuciar()
   }
 
+  /** Avisa una vez, cuando la cámara ya no se mueve y ese cuadro quedó dibujado. */
+  alLlegar(aviso: () => void) {
+    this.llegada = aviso
+    this.ensuciar()
+  }
+
   alDibujar(oyente: (p: EnPantalla[]) => void) {
     this.oyentes.add(oyente)
     this.ensuciar()
@@ -782,6 +789,11 @@ export class EscenaDistrito {
     this.sucia = false
     this.render.render(this.escena, this.camara)
     this.avisar()
+    if (!volando && this.llegada) {
+      const aviso = this.llegada
+      this.llegada = null
+      aviso()
+    }
     if (volando || moviendo || andan || gira || trabajo) this.pedir()
   }
 

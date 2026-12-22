@@ -23,8 +23,8 @@ const LUCES: { id: Luz; texto: string; icono: typeof Sun }[] = [
   { id: 'noche', texto: 'Noche', icono: Moon },
 ]
 type Modo = 'produccion' | 'mantencion'
-/** Cuánto se queda el recorrido en cada parada, en milisegundos. */
-const PAUSA = 12_000
+/** Cuánto se queda el recorrido en cada parada desde que llega la cámara, en milisegundos. */
+const PAUSA = 10_000
 
 /** La mitad de cada encuadre, en metros: para pasar de los píxeles de la foto a la escena. */
 const MITAD = { mina: { lado: [9050, 14_000] }, puerto: { lado: [6110, 6360] } } as const
@@ -56,7 +56,7 @@ export function Distrito() {
   const [listo, setListo] = useState(false)
   const [modo, setModo] = useState<Modo>('produccion')
   const [rombos, setRombos] = useState(false)
-  const [luz, setLuz] = useState<Luz>(() => (document.documentElement.classList.contains('dark') ? 'noche' : 'dia'))
+  const [luz, setLuz] = useState<Luz>('dia')
   const [planta, setPlanta] = useState(false)
   const [general, setGeneral] = useState(0)
   const [zoom, setZoom] = useState({ n: 0, factor: 1 })
@@ -100,7 +100,7 @@ export function Distrito() {
     ir(null, null)
   }, [ir])
   useEffect(() => {
-    // el tiempo de cada parada corre recién cuando el lugar se ve
+    // el tiempo de cada parada corre recién cuando la cámara llegó y el lugar se ve
     if (parada === null || !andando || !listo) return
     const t = setTimeout(() => (parada + 1 < RECORRIDO.length ? setParada(parada + 1) : setAndando(false)), PAUSA)
     return () => clearTimeout(t)
@@ -495,7 +495,8 @@ function Leyenda({ modo, rombos, className }: { modo: Modo; rombos: boolean; cla
         : (Object.keys(ESTADOS) as (keyof typeof ESTADOS)[]).map((e) => (
             <p key={e} className="flex items-center gap-1.5 text-tinta-suave">
               <Punto color={COLOR_ESTADO[e]} />
-              <span className="font-medium text-tinta">{ESTADOS[e].texto}</span> {ESTADOS[e].umbral}
+              <span className="font-medium whitespace-nowrap text-tinta">{ESTADOS[e].texto}</span>
+              <span className="whitespace-nowrap">{ESTADOS[e].umbral}</span>
             </p>
           ))}
     </div>

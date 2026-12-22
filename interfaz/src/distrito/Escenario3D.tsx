@@ -96,7 +96,7 @@ export function Escenario3D({
   parada: Parada | null
   alElegir: (id: string | null) => void
   alElegirEquipo: (codigo: string | null) => void
-  /** Avisa si el lugar ya se ve o si todavía está cargando: el recorrido espera. */
+  /** Avisa si el lugar ya se ve, o si todavía está cargando o la cámara va en camino: el recorrido espera. */
   alListo: (listo: boolean) => void
 }) {
   const brujula = useRef<HTMLDivElement>(null)
@@ -178,6 +178,11 @@ export function Escenario3D({
 
   // si no se pudo cargar también se avisa: el recorrido sigue con sus textos
   useEffect(() => alListo(estado !== 'cargando'), [estado, alListo])
+
+  // si la tipografía llega después que el relieve, los nombres cambian de ancho: se acomodan de nuevo
+  useEffect(() => {
+    if (version) void document.fonts?.ready.then(() => escena.current?.pedir())
+  }, [version])
 
   // las etiquetas siguen a su punto en cada cuadro, sin pasar por React
   useEffect(() => {
@@ -330,6 +335,8 @@ export function Escenario3D({
     const e = escena.current
     const r = relieve.current
     if (!parada || !e || !r || !version) return
+    alListo(false)
+    e.alLlegar(() => alListo(true))
     if (parada.equipo) {
       const puesto = inst.current?.montaje.detallar(parada.equipo)
       if (puesto?.modelo) {
@@ -344,7 +351,7 @@ export function Escenario3D({
       }
     }
     e.volarVista(parada.vista, 0.02)
-  }, [parada, version])
+  }, [parada, version, alListo])
 
   useEffect(() => {
     if (version) escena.current?.ponerLuz(luz)
