@@ -7,8 +7,11 @@ export interface Costos {
 }
 export const COSTOS: Costos = { camionUsdH: 350, palaUsdH: 900 }
 
+/** Turnos por flota, igual que en Python. Con 30, el menor costo cae en 12 o en 13 camiones según la suerte. */
+export const TURNOS_POR_FLOTA = 300
+
 /** n turnos independientes: la réplica i usa la semilla semillaBase + i en cualquier escenario. */
-export function replicar(p: Parametros, n = 30, semillaBase = 1000): Resultado[] {
+export function replicar(p: Parametros, n = TURNOS_POR_FLOTA, semillaBase = 1000): Resultado[] {
   return Array.from({ length: n }, (_, i) => simular(p, semillaBase + i))
 }
 
@@ -111,7 +114,7 @@ export function filaBarrido(base: Parametros, n: number, costos: Costos, replica
 }
 
 /** Para cada tamaño de flota, la producción con su intervalo, utilizaciones, esperas y costo por tonelada. */
-export function barridoFlota(base: Parametros, camiones: number[], costos = COSTOS, nReplicas = 30, avisar?: (hechas: number) => void) {
+export function barridoFlota(base: Parametros, camiones: number[], costos = COSTOS, nReplicas = TURNOS_POR_FLOTA, avisar?: (hechas: number) => void) {
   return camiones.map((n, k) => {
     const fila = filaBarrido(base, n, costos, replicar({ ...base, camiones: n }, nReplicas))
     avisar?.(k + 1)
@@ -129,7 +132,7 @@ export interface Comparacion {
 }
 
 /** Diferencia pareada (b − a) de producción y costo por tonelada, réplica a réplica con iguales semillas. */
-export function compararFlotas(base: Parametros, nA: number, nB: number, costos = COSTOS, nReplicas = 30): Comparacion {
+export function compararFlotas(base: Parametros, nA: number, nB: number, costos = COSTOS, nReplicas = TURNOS_POR_FLOTA): Comparacion {
   const a = replicar({ ...base, camiones: nA }, nReplicas).map((r) => r.produccionTH)
   const b = replicar({ ...base, camiones: nB }, nReplicas).map((r) => r.produccionTH)
   const costo = (prod: number, n: number) => (n * costos.camionUsdH + base.palas * costos.palaUsdH) / prod
@@ -166,7 +169,7 @@ export interface ComparacionEscenarios {
 }
 
 /** Dos escenarios cualesquiera (otra flota, otra ruta, otras palas), con los mismos n turnos de azar cada uno. */
-export function compararEscenarios(pa: Parametros, ca: Costos, pb: Parametros, cb: Costos, n = 30): ComparacionEscenarios {
+export function compararEscenarios(pa: Parametros, ca: Costos, pb: Parametros, cb: Costos, n = TURNOS_POR_FLOTA): ComparacionEscenarios {
   const resumir = (p: Parametros, c: Costos) => {
     const turnos = replicar(p, n)
     const prod = turnos.map((r) => r.produccionTH)

@@ -1,4 +1,4 @@
-// Lo publicado por la versión Python (uv run carguio): el barrido de flota con 30 turnos por flota y la
+// Lo publicado por la versión Python (uv run carguio): el barrido de flota con 300 turnos por flota y la
 // recomendación. Entran a la página al construirla, así que la portada muestra los mismos números del repo.
 import { csvParse } from 'd3-dsv'
 import barridoCsv from '../../../resultados/barrido-flota.csv?raw'

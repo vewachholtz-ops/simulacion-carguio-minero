@@ -3,7 +3,7 @@
 import { csvParse } from 'd3-dsv'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { barridoFlota, compararFlotas, intervalo, recomendacion, replicar, tCuantil } from './experimento'
+import { barridoFlota, compararFlotas, intervalo, recomendacion, replicar, tCuantil, TURNOS_POR_FLOTA } from './experimento'
 import { cargaMedia, cicloSinColas, errores, factorAcoplamiento, PARAMETROS, type Parametros, simular } from './simulacion'
 
 // sin azar y sin fallas: el resultado se puede calcular a mano
@@ -147,7 +147,7 @@ describe('igual que la versión Python', () => {
       }
     })
 
-  it('con 30 turnos, el barrido publicado en resultados/barrido-flota.csv cae dentro de su variación', () => {
+  it('el barrido publicado en resultados/ cae dentro de su variación y llega a la misma recomendación', { timeout: 60_000 }, () => {
     const python = csvParse(readFileSync(new URL('../../../resultados/barrido-flota.csv', import.meta.url), 'utf8'), (d) => ({
       camiones: Number(d.camiones),
       produccion: Number(d.produccion_t_h),
@@ -155,11 +155,12 @@ describe('igual que la versión Python', () => {
     }))
     const app = barridoFlota(PARAMETROS, python.map((f) => f.camiones))
     for (const [k, py] of python.entries()) {
-      const ee = Math.hypot(py.ic, app[k].ic95_t_h) / tCuantil(0.975, 29)
+      const ee = Math.hypot(py.ic, app[k].ic95_t_h) / tCuantil(0.975, TURNOS_POR_FLOTA - 1)
       expect(Math.abs(app[k].produccion_t_h - py.produccion), `${py.camiones} camiones`).toBeLessThan(3 * ee)
     }
     const r = recomendacion(app)
-    expect([11, 12, 13]).toContain(r.camionesMenorCosto)
-    expect([13, 14, 15]).toContain(r.camionesPara95)
+    const publicada = JSON.parse(readFileSync(new URL('../../../resultados/recomendacion.json', import.meta.url), 'utf8'))
+    expect(r.camionesMenorCosto).toBe(publicada.camiones_menor_costo)
+    expect(r.camionesPara95).toBe(publicada.camiones_para_95pct_del_maximo)
   })
 })

@@ -1,7 +1,7 @@
 """Corre el dimensionamiento de flota y guarda tabla, resumen y gráficos en resultados/.
 
-Uso: uv run carguio                            (la mina de ejemplo, 30 réplicas por tamaño de flota)
-     uv run carguio --rapido                   (5 réplicas, para probar)
+Uso: uv run carguio                            (la mina de ejemplo, 300 turnos por tamaño de flota)
+     uv run carguio --rapido                   (5 turnos, para probar)
      uv run carguio --escenario mi-mina.json   (una mina propia, descargada de la app web; deja los
                                                 resultados en mi-mina-resultados/)
 """
@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 
 from .escenario import leer_escenario, rango_flota
-from .experimento import Costos, barrido_flota, comparar_flotas, recomendacion
+from .experimento import TURNOS_POR_FLOTA, Costos, barrido_flota, comparar_flotas, recomendacion
 from .modelo import Parametros
 
 # los colores de la app web (Tolva): turquesa para la serie, cobre para la marca
@@ -134,7 +134,13 @@ def graficar(tabla, p: Parametros, rec: dict, carpeta: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--rapido", action="store_true", help="5 réplicas en vez de 30")
+    ap.add_argument(
+        "--turnos",
+        type=int,
+        default=TURNOS_POR_FLOTA,
+        help=f"turnos por flota ({TURNOS_POR_FLOTA} si no se dice)",
+    )
+    ap.add_argument("--rapido", action="store_true", help="solo 5 turnos por flota, para probar")
     ap.add_argument("--escenario", type=Path, help="un escenario guardado desde la app web (JSON)")
     ap.add_argument("--salida", type=Path, help="carpeta de resultados (por defecto, resultados/)")
     args = ap.parse_args()
@@ -155,7 +161,11 @@ def main() -> None:
         salida = args.salida or Path("resultados")
     salida.mkdir(parents=True, exist_ok=True)
 
-    tabla = barrido_flota(p, flotas, costos, n_replicas=5 if args.rapido else 30)
+    turnos = 5 if args.rapido else args.turnos
+    if turnos < 2:
+        ap.error("se necesitan al menos 2 turnos por flota para calcular el margen")
+    print(f"Simulando {len(flotas)} flotas, {turnos} turnos cada una…", flush=True)
+    tabla = barrido_flota(p, flotas, costos, n_replicas=turnos)
     rec = recomendacion(tabla)
     if meta:
         # la flota más chica que, a ritmo estable, mueve la meta del turno
@@ -166,9 +176,7 @@ def main() -> None:
     n_95 = rec["camiones_para_95pct_del_maximo"]
     if n_95 != rec["camiones_menor_costo"]:
         # diferencia pareada entre la flota más barata y la que logra el 95 % del máximo
-        rec["comparacion"] = comparar_flotas(
-            p, rec["camiones_menor_costo"], n_95, costos, 5 if args.rapido else 30
-        )
+        rec["comparacion"] = comparar_flotas(p, rec["camiones_menor_costo"], n_95, costos, turnos)
     tabla.round(4).to_csv(salida / "barrido-flota.csv", index=False)
     (salida / "recomendacion.json").write_text(
         json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8"

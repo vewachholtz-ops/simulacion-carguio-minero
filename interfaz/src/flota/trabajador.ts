@@ -1,4 +1,4 @@
-// El barrido de flota en un hilo aparte, para que la página siga respondiendo mientras corren los 630 turnos.
+// El barrido de flota en un hilo aparte, para que la página siga respondiendo mientras corren miles de turnos.
 import { type Comparacion, compararFlotas, type Costos, type FilaBarrido, filaBarrido, recomendacion, replicar } from '../modelo/experimento'
 import type { Parametros } from '../modelo/simulacion'
 

@@ -127,11 +127,14 @@ export function costo(ancho: number, { python, app, destacadas }: Opciones) {
   const costos = referencia.map((f) => f.costo_usd_t).filter(Number.isFinite)
   const [bajo, alto] = [Math.min(...costos), Math.max(...costos)]
   const margen = (alto - bajo) * 0.12 || bajo * 0.1
+  const [piso, techo] = python ? [1, 1.75] : [Math.max(0, bajo - margen * 1.8), alto + margen * 1.6]
+  // la leyenda del mínimo va debajo del punto, donde no topa con la curva; arriba solo si abajo no cabe
+  const cabe = ((bajo - piso) / (techo - piso)) * 190 > 26
   const minimo = destacadas[0] ? referencia.find((f) => f.camiones === destacadas[0].camiones) : undefined
   return Plot.plot({
     ...base(ancho),
     x: { label: 'Camiones en la flota', labelAnchor: 'center', labelArrow: 'none', labelOffset: 34, ticks: ancho < 560 ? 5 : 10, tickFormat: (d: number) => String(d) },
-    y: { label: null, grid: true, ticks: 5, tickFormat: (d: number) => numero(d, 2), domain: python ? [1, 1.75] : [Math.max(0, bajo - margen), alto + margen * 1.6] },
+    y: { label: null, grid: true, ticks: 5, tickFormat: (d: number) => numero(d, 2), domain: [piso, techo] },
     marks: [
       Plot.gridY({ stroke: c.grilla, strokeOpacity: 1, ticks: 5 }),
       ...(python ? [Plot.lineY(python, { x: 'camiones', y: 'costo_usd_t', stroke: c.dato, strokeWidth: 2 })] : []),
@@ -143,7 +146,7 @@ export function costo(ancho: number, { python, app, destacadas }: Opciones) {
               x: 'camiones',
               y: 'costo_usd_t',
               text: (d: FilaBarrido) => `${d.camiones} camiones: ${usdT(d.costo_usd_t)}`,
-              dy: -16,
+              dy: cabe ? 17 : -16,
               fill: c.tinta,
               fontWeight: 600,
               stroke: c.superficie,

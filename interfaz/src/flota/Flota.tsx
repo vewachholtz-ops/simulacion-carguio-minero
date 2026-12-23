@@ -1,5 +1,5 @@
 // Dimensionar la flota: producción y costo por tonelada según cuántos camiones. Con la mina de ejemplo se ve al abrir
-// lo publicado por la versión Python (30 turnos por flota, de 4 a 24 camiones); con otra mina, «Correr el barrido»
+// lo publicado por la versión Python (300 turnos por flota, de 4 a 24 camiones); con otra mina, «Correr el barrido»
 // simula las flotas alrededor de su equilibrio en el navegador. Todo se descarga en Excel.
 import { Cpu, Download, LoaderCircle } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,11 +12,9 @@ import { libroExcel, TIPO_XLSX } from '../lib/excel'
 import { hojaBarrido, hojaEscenario } from '../lib/exportar'
 import { minutos, NB, numero, pct, th, usdT } from '../lib/formato'
 import { cn } from '../lib/utiles'
-import { type Comparacion, type FilaBarrido, flotaParaMeta, recomendacion } from '../modelo/experimento'
+import { type Comparacion, type FilaBarrido, flotaParaMeta, recomendacion, TURNOS_POR_FLOTA } from '../modelo/experimento'
 import { costo, produccion } from './graficos'
 import type { Pedido, Respuesta } from './trabajador'
-
-const REPLICAS = 30
 
 interface Corrida {
   filas: FilaBarrido[]
@@ -75,7 +73,7 @@ export function Flota() {
       parametros: p,
       costos: escenario.costos,
       camiones: flotas,
-      replicas: REPLICAS,
+      replicas: TURNOS_POR_FLOTA,
       comparar: defecto ? RECOMENDACION.comparacion.flotas : undefined,
     }
     w.postMessage(pedido)
@@ -153,8 +151,8 @@ export function Flota() {
         </Boton>
         <p className="min-w-0 flex-1 basis-64 text-[13.5px] text-tinta-suave" role="status">
           {vigente
-            ? `${numero(flotas.length * REPLICAS)} turnos de ${turnoTexto} en ${numero(vigente.ms / 1000, 1)}${NB}s, con el modelo de esta página.`
-            : `${flotas.length} flotas × ${REPLICAS} turnos = ${numero(flotas.length * REPLICAS)} turnos de ${turnoTexto}. Toma unos segundos.`}
+            ? `${numero(flotas.length * TURNOS_POR_FLOTA)} turnos de ${turnoTexto} en ${numero(vigente.ms / 1000, 1)}${NB}s, con el modelo de esta página.`
+            : `${flotas.length} flotas × ${TURNOS_POR_FLOTA} turnos = ${numero(flotas.length * TURNOS_POR_FLOTA)} turnos de ${turnoTexto}. Toma unos segundos.`}
         </p>
         {(app || python) && (
           <Boton variante="fantasma" tamano="sm" onClick={exportar}>
@@ -196,7 +194,7 @@ export function Flota() {
               dibujar={dibujarProduccion}
               etiqueta={
                 defecto && !app
-                  ? 'Producción por hora según el tamaño de la flota: sube casi en línea recta hasta unos 15 camiones y se estanca en unas 6.100 t/h'
+                  ? 'Producción por hora según el tamaño de la flota: sube casi en línea recta hasta unos 15 camiones y se estanca en unas 6.200 t/h'
                   : `Producción por hora según el tamaño de la flota, de ${flotas[0]} a ${flotas.at(-1)} camiones`
               }
             />
@@ -212,7 +210,7 @@ export function Flota() {
               dibujar={dibujarCosto}
               etiqueta={
                 defecto && !app
-                  ? 'Costo por tonelada según el tamaño de la flota: baja hasta un mínimo cerca de 12 camiones, es casi plano hasta 14 y sube después'
+                  ? 'Costo por tonelada según el tamaño de la flota: baja hasta un mínimo con 13 camiones, es casi plano entre 12 y 14 y sube después'
                   : `Costo por tonelada según el tamaño de la flota, de ${flotas[0]} a ${flotas.at(-1)} camiones`
               }
             />
@@ -240,14 +238,17 @@ export function Flota() {
           {python && maxDiferencia !== null && (
             <Tarjeta titulo="¿Por qué no da exactamente lo mismo?">
               <p>
-                Las dos versiones simulan lo mismo con distinto azar. Con 30 turnos por flota cada barrido tiene un margen de ±{NB}3{NB}%, y como cada versión
-                repite las mismas fallas en todas las flotas, una curva puede quedar entera algo más arriba que la otra: aquí, hasta un {pct(maxDiferencia)}.
-                Con 300 turnos los promedios y su variación coinciden; las pruebas del repositorio lo comprueban.
+                Las dos versiones simulan lo mismo con distinto azar. Con {TURNOS_POR_FLOTA} turnos por flota cada una tiene un margen de casi ±{NB}1{NB}%, y como
+                repite las mismas fallas en todas las flotas, una curva puede quedar entera algo más arriba que la otra: aquí, hasta un{' '}
+                {pct(maxDiferencia, 1)}.
               </p>
               {recApp && (
                 <p className="mt-2">
-                  El costo casi no cambia entre 12 y 14 camiones (menos de 1{NB}%), así que el mínimo puede caer en cualquiera de ellos según el azar
-                  {recApp.camionesMenorCosto !== RECOMENDACION.camionesMenorCosto ? `: aquí cayó en ${recApp.camionesMenorCosto}.` : '.'}
+                  Entre 12 y 14 camiones el costo cambia menos de 1{NB}%, por eso hacen falta tantos turnos: con 30 por flota, el mínimo cae en 12 o en 13
+                  según la suerte.{' '}
+                  {recApp.camionesMenorCosto === RECOMENDACION.camionesMenorCosto
+                    ? `Con ${TURNOS_POR_FLOTA}, las dos versiones dan ${recApp.camionesMenorCosto}.`
+                    : `Aquí cayó en ${recApp.camionesMenorCosto}.`}
                 </p>
               )}
             </Tarjeta>
@@ -255,7 +256,7 @@ export function Flota() {
           {!python && (
             <Tarjeta titulo="Para leerlo bien">
               <p>
-                Cada punto es el promedio de {REPLICAS} turnos, con su margen de 95{NB}%. Si dos flotas vecinas quedan dentro del margen de la otra, la
+                Cada punto es el promedio de {TURNOS_POR_FLOTA} turnos, con su margen de 95{NB}%. Si dos flotas vecinas quedan dentro del margen de la otra, la
                 diferencia entre ellas es azar. Para comparar dos opciones con más precisión, usa «Comparar dos escenarios» en Tu mina.
               </p>
             </Tarjeta>
@@ -270,7 +271,7 @@ export function Flota() {
             La tabla, flota por flota
           </summary>
           <div className="overflow-x-auto border-t">
-            <TablaFlota flotas={flotas} python={python} app={app} marcadas={paraMeta ? [paraMeta.camiones] : python ? [12, 14] : []} />
+            <TablaFlota flotas={flotas} python={python} app={app} marcadas={paraMeta ? [paraMeta.camiones] : python ? [RECOMENDACION.camionesMenorCosto, RECOMENDACION.camionesPara95] : []} />
           </div>
         </details>
       )}

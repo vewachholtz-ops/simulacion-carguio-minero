@@ -9,7 +9,7 @@ import { libroExcel, TIPO_XLSX } from '../lib/excel'
 import { hojaEscenario } from '../lib/exportar'
 import { minutos, NB, numero, pct, th } from '../lib/formato'
 import { cn } from '../lib/utiles'
-import type { ComparacionEscenarios, ResumenEscenario } from '../modelo/experimento'
+import { type ComparacionEscenarios, type ResumenEscenario, TURNOS_POR_FLOTA } from '../modelo/experimento'
 import type { PedidoComparar, RespuestaComparar } from './comparador'
 
 interface Resultado {
@@ -19,13 +19,13 @@ interface Resultado {
   ms: number
 }
 
-const TURNOS = [10, 30, 100]
+const TURNOS = [30, 100, 300]
 
 export function Comparar({ lista }: { lista: Guardado[] }) {
   const actual = useEscenario()
   const [ka, setKa] = useState('ejemplo')
   const [kb, setKb] = useState('actual')
-  const [turnos, setTurnos] = useState(30)
+  const [turnos, setTurnos] = useState(TURNOS_POR_FLOTA)
   const [corriendo, setCorriendo] = useState(false)
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [error, setError] = useState<string | null>(null)

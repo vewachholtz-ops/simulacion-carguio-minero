@@ -12,6 +12,10 @@ from scipy import stats
 
 from .modelo import Parametros, simular
 
+# Turnos por flota. Con 30, el margen de cada flota es de un 3 %, más que la diferencia de costo entre 12,
+# 13 y 14 camiones: el mínimo cae en uno u otro según la suerte. Con 300 la respuesta ya no depende de ella.
+TURNOS_POR_FLOTA = 300
+
 
 @dataclass(frozen=True)
 class Costos:
@@ -25,7 +29,7 @@ class Costos:
             raise ValueError("Los costos deben ser finitos y no negativos.")
 
 
-def replicar(p: Parametros, n: int = 30, semilla_base: int = 1000) -> pd.DataFrame:
+def replicar(p: Parametros, n: int = TURNOS_POR_FLOTA, semilla_base: int = 1000) -> pd.DataFrame:
     """Corre n turnos independientes (una semilla distinta por réplica)."""
     if isinstance(n, bool) or not isinstance(n, Integral) or n < 1:
         raise ValueError("El número de réplicas debe ser un entero positivo.")
@@ -53,7 +57,7 @@ def barrido_flota(
     base: Parametros,
     camiones: range,
     costos: Costos | None = None,
-    n_replicas: int = 30,
+    n_replicas: int = TURNOS_POR_FLOTA,
 ) -> pd.DataFrame:
     """Para cada tamaño de flota: producción con su intervalo, utilizaciones, esperas y costo por tonelada."""
     if n_replicas < 2:
@@ -85,7 +89,11 @@ def barrido_flota(
 
 
 def comparar_flotas(
-    base: Parametros, n_a: int, n_b: int, costos: Costos | None = None, n_replicas: int = 30
+    base: Parametros,
+    n_a: int,
+    n_b: int,
+    costos: Costos | None = None,
+    n_replicas: int = TURNOS_POR_FLOTA,
 ) -> dict:
     """Diferencia pareada (b - a) de producción y costo por tonelada, réplica a réplica con iguales semillas.
 

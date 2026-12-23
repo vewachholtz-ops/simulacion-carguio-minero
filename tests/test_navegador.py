@@ -317,8 +317,9 @@ def test_el_barrido_corre_en_el_navegador(pagina, url):
     pagina.get_by_role("button", name="Correr el barrido en tu navegador").click()
     pagina.get_by_text("Lo que dio tu navegador").wait_for(timeout=120_000)
     texto = pagina.locator("#flota").inner_text().replace("\xa0", " ")
-    assert "630 turnos de 12 horas" in texto
-    assert "Menor costo con 1" in texto  # 11 a 14 camiones, según el azar
+    assert "6.300 turnos de 12 horas" in texto
+    # con otro azar que la versión Python, y la misma respuesta
+    assert "las dos versiones dan 13" in texto
 
 
 def test_un_dato_mal_escrito_se_avisa(pagina, url):

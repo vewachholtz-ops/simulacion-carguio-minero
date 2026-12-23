@@ -9,6 +9,7 @@ import { EJEMPLO, esPorDefecto, flotasABarrer, useEscenario } from './lib/escena
 import { NB, numero, usdT } from './lib/formato'
 import { cambiarTema, type Tema, useTema } from './lib/tema'
 import { cn } from './lib/utiles'
+import { TURNOS_POR_FLOTA } from './modelo/experimento'
 import { Distrito } from './distrito/Distrito'
 import { Proceso } from './proceso/Proceso'
 import { Mantencion } from './mantencion/Mantencion'
@@ -336,7 +337,7 @@ function BajadaFlota() {
   const flotas = flotasABarrer(e.parametros, esPorDefecto(e))
   return (
     <>
-      De {flotas[0]} a {flotas.at(-1)} camiones{flotas[1] - flotas[0] > 1 ? `, de ${flotas[1] - flotas[0]} en ${flotas[1] - flotas[0]}` : ''}, 30 turnos por flota.
+      De {flotas[0]} a {flotas.at(-1)} camiones{flotas[1] - flotas[0] > 1 ? `, de ${flotas[1] - flotas[0]} en ${flotas[1] - flotas[0]}` : ''}, {TURNOS_POR_FLOTA} turnos por flota.
     </>
   )
 }
