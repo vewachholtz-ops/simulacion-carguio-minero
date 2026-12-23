@@ -15,10 +15,15 @@ El terreno sale de fotos satelitales y relieve públicos; las cifras son de demo
 
 <sub><i>A browser-based 3D digital twin of the Escondida copper district (real terrain, demo data), from the pit to the ship: 85 clickable machines, process diagrams with a 7-day timeline, maintenance calendar and costs. It also includes a discrete-event simulation of the shovel–truck system (SimPy and TypeScript) to size the fleet.</i></sub>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/distrito-oscuro.webp">
-  <img alt="El distrito en 3D: la foto satelital de Escondida sobre su relieve, con los rajos, los botaderos, las pilas de lixiviación y el tranque de relaves; una etiqueta por sector con su avance contra el plan, la lista de sectores a la izquierda y el cobre fino por mes abajo" src="docs/distrito-claro.webp" width="100%">
-</picture>
+<a href="https://vewachholtz-ops.github.io/simulacion-carguio-minero/">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/distrito-claro.webp">
+    <source type="image/avif" srcset="docs/recorrido.avif">
+    <img alt="Recorrido por el gemelo 3D: la cámara baja desde el satélite hasta una pala en el fondo del rajo, sigue a un camión cargado por la rampa, pasa por el chancador, el molino y la flotación, y termina en Puerto Coloso, junto al barco que se carga" src="docs/distrito-claro.webp" width="100%">
+  </picture>
+</a>
+
+<sub>Grabado dentro de la app. <b><a href="https://vewachholtz-ops.github.io/simulacion-carguio-minero/">Ábrela y muévete tú</a></b>: cada equipo se puede tocar.</sub>
 
 </div>
 
@@ -27,6 +32,11 @@ El terreno sale de fotos satelitales y relieve públicos; las cifras son de demo
 ## Qué hace
 
 **Muestra la mina como es.** El terreno es el de verdad: fotos del satélite Sentinel-2 de diciembre de 2026 sobre el relieve Copernicus. Los rajos siguen los bancos que se ven en la foto; las plantas, los campamentos y los embalses están levantados sobre su huella, y los camiones andan por los caminos que existen.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/distrito-oscuro.webp">
+  <img alt="El distrito en 3D: la foto satelital de Escondida sobre su relieve, con los rajos, los botaderos, las pilas de lixiviación y el tranque de relaves; una etiqueta por sector con su avance contra el plan, la lista de sectores a la izquierda y el cobre fino por mes abajo" src="docs/distrito-claro.webp" width="100%">
+</picture>
 
 **Cada equipo se abre de cerca.** Aprietas el chancador y la cámara baja hasta él: se ve cortado, con el cono moviéndose, y cada parte dice qué hace. Son 31 tipos de equipo: palas, perforadoras, camiones, molinos, ciclones, celdas de flotación, espesadores, filtros, el cargador de barcos y más. Los edificios se abren solos por el lado en que se miran.
 
