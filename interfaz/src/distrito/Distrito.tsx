@@ -1,8 +1,8 @@
 // La vista principal: el distrito completo en 3D a pantalla llena. A la izquierda, los sectores; sobre el mapa, qué mirar (la
 // producción o la mantención), los equipos, el recorrido y la luz; a la derecha, la ficha del sector o del equipo elegido. Todo
 // lee del mismo modelo DEMO (demo.ts).
-import { Box, ChevronLeft, ChevronRight, Diamond, Info, Map as Plano, Maximize2, Minus, Moon, Mountain, Pause, Play, Plus, Route, Sun, Sunset, Wrench, X } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Box, ChevronLeft, ChevronRight, Diamond, Info, Map as Plano, Maximize2, Mountain, Pause, Play, Route, Wrench, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Grafico } from '../componentes/Grafico'
 import { NB, numero } from '../lib/formato'
 import { cn } from '../lib/utiles'
@@ -12,16 +12,12 @@ import { Escenario3D, type Parada, type Rotulo } from './Escenario3D'
 import type { Luz } from './escena'
 import { Ficha } from './Ficha'
 import { FichaEquipo } from './FichaEquipo'
+import { Acercar, BotonFlotante, FONDOS, LUCES, Opciones } from './flotantes'
 import { meses } from './grafico'
 import { RECORRIDO } from './recorrido'
 import { AREAS } from './sectores'
 import { COLOR_EQUIPO, COLOR_ESTADO, PastillaEstado, Punto, porcentaje, valor } from './ui'
 
-const LUCES: { id: Luz; texto: string; icono: typeof Sun }[] = [
-  { id: 'dia', texto: 'Día', icono: Sun },
-  { id: 'atardecer', texto: 'Tarde', icono: Sunset },
-  { id: 'noche', texto: 'Noche', icono: Moon },
-]
 type Modo = 'produccion' | 'mantencion'
 /** Cuánto se queda el recorrido en cada parada desde que llega la cámara, en milisegundos. */
 const PAUSA = 10_000
@@ -168,7 +164,7 @@ export function Distrito() {
           <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
             <div className="flex min-w-0 flex-col items-start gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Segmentos
+                <Opciones
                   etiqueta="Qué mirar"
                   opciones={[
                     { id: 'produccion', texto: 'Producción', icono: Mountain },
@@ -178,14 +174,14 @@ export function Distrito() {
                   alCambiar={setModo}
                   conTexto
                 />
-                <Boton activo={rombos} onClick={() => setRombos((v) => !v)} titulo="Marcar todos los equipos con el color de su estado">
+                <BotonFlotante activo={rombos} onClick={() => setRombos((v) => !v)} titulo="Marcar todos los equipos con el color de su estado">
                   <Diamond className={cn('size-3.5', rombos && 'fill-current')} aria-hidden />
                   Equipos
-                </Boton>
-                <Boton onClick={empezar} titulo="Un paseo guiado, del rajo al cobre puro" destacado>
+                </BotonFlotante>
+                <BotonFlotante onClick={empezar} titulo="Un paseo guiado, del rajo al cobre puro" destacado>
                   <Route className="size-3.5" aria-hidden />
                   Recorrido
-                </Boton>
+                </BotonFlotante>
               </div>
               <nav data-tapa aria-label="Dónde estás" className={cn('pointer-events-auto max-w-full items-center gap-1 truncate rounded-md border bg-superficie/92 px-2.5 py-1 text-[12.5px] backdrop-blur', elegido ? 'flex' : 'hidden')}>
                 <button type="button" onClick={cerrar} className="text-tinta-suave hover:text-tinta hover:underline">
@@ -206,8 +202,8 @@ export function Distrito() {
               </nav>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Segmentos etiqueta="Luz" opciones={LUCES} valor={luz} alCambiar={setLuz} />
-              <Segmentos
+              <Opciones etiqueta="Luz" opciones={LUCES} valor={luz} alCambiar={setLuz} />
+              <Opciones
                 etiqueta="Cámara"
                 opciones={[
                   { id: '3d', texto: '3D', icono: Box },
@@ -216,25 +212,17 @@ export function Distrito() {
                 valor={planta ? 'planta' : '3d'}
                 alCambiar={(v) => setPlanta(v === 'planta')}
               />
-              <div data-tapa className="pointer-events-auto hidden h-8 items-center rounded-md border bg-superficie/92 backdrop-blur sm:inline-flex">
-                <button type="button" aria-label="Acercar" title="Acercar" onClick={() => setZoom((z) => ({ n: z.n + 1, factor: 0.6 }))} className="inline-flex h-full w-8 items-center justify-center text-tinta-suave hover:text-tinta">
-                  <Plus className="size-4" aria-hidden />
-                </button>
-                <span className="h-4 w-px bg-linea" />
-                <button type="button" aria-label="Alejar" title="Alejar" onClick={() => setZoom((z) => ({ n: z.n + 1, factor: 1.65 }))} className="inline-flex h-full w-8 items-center justify-center text-tinta-suave hover:text-tinta">
-                  <Minus className="size-4" aria-hidden />
-                </button>
-              </div>
+              <Acercar alAcercar={(factor) => setZoom((z) => ({ n: z.n + 1, factor }))} />
               {lugar === 'puerto' && !deEquipo ? (
-                <Boton onClick={cerrar} titulo="Volver a la mina, 170 km cerro arriba" destacado>
+                <BotonFlotante onClick={cerrar} titulo="Volver a la mina, 170 km cerro arriba" destacado>
                   <Mountain className="size-3.5" aria-hidden />
                   Volver a la mina
-                </Boton>
+                </BotonFlotante>
               ) : (
-                <Boton onClick={() => elegir(lugar === 'puerto' ? seleccion : null)} titulo={lugar === 'puerto' ? 'Ver todo el puerto' : 'Volver a ver todo el distrito'}>
+                <BotonFlotante onClick={() => elegir(lugar === 'puerto' ? seleccion : null)} titulo={lugar === 'puerto' ? 'Ver todo el puerto' : 'Volver a ver todo el distrito'}>
                   <Maximize2 className="size-3.5" aria-hidden />
                   Vista general
-                </Boton>
+                </BotonFlotante>
               )}
             </div>
           </div>
@@ -265,66 +253,6 @@ export function Distrito() {
       <div className="space-y-3 p-3 lg:hidden">{parada === null && ficha('')}</div>
       <Lista d={d} modo={modo} seleccion={seleccion} alElegir={(id) => (elegir(id), scrollTo({ top: 0, behavior: 'smooth' }))} className="border-t lg:hidden" />
       {acerca && <Acerca alCerrar={() => setAcerca(false)} />}
-    </div>
-  )
-}
-
-/** El color de fondo mientras carga la escena. */
-const FONDOS: Record<Luz, string> = {
-  dia: 'linear-gradient(180deg, #d9e5ee 0%, #eef0ef 55%, #f3efe8 100%)',
-  atardecer: 'linear-gradient(180deg, #5b6386 0%, #c98b7a 55%, #f0c59a 100%)',
-  noche: 'linear-gradient(180deg, #070b14 0%, #121a29 60%, #1b2232 100%)',
-}
-
-function Boton({ activo, destacado, onClick, titulo, children }: { activo?: boolean; destacado?: boolean; onClick: () => void; titulo?: string; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      data-tapa
-      title={titulo}
-      aria-pressed={activo}
-      onClick={onClick}
-      className={cn(
-        'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium whitespace-nowrap backdrop-blur transition-colors',
-        destacado ? 'border-acento bg-acento text-sobre-acento hover:brightness-110' : 'bg-superficie/92 hover:bg-hundida',
-        activo && 'border-acento bg-acento-tinte text-acento-hondo',
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function Segmentos<T extends string>({
-  etiqueta,
-  opciones,
-  valor: actual,
-  alCambiar,
-  conTexto,
-}: {
-  etiqueta: string
-  opciones: { id: T; texto: string; icono: typeof Sun }[]
-  valor: T
-  alCambiar: (v: T) => void
-  /** Siempre con el texto; si no, en pantallas medianas queda solo el ícono. */
-  conTexto?: boolean
-}) {
-  return (
-    <div data-tapa role="radiogroup" aria-label={etiqueta} className="pointer-events-auto inline-flex h-8 items-center rounded-md border bg-superficie/92 p-0.5 backdrop-blur">
-      {opciones.map(({ id, texto, icono: Icono }) => (
-        <button
-          key={id}
-          type="button"
-          role="radio"
-          aria-checked={actual === id}
-          title={texto}
-          onClick={() => alCambiar(id)}
-          className={cn('inline-flex h-full items-center gap-1 rounded-[5px] px-2 text-[12.5px] text-tinta-suave hover:text-tinta', actual === id && 'bg-hundida font-semibold text-tinta')}
-        >
-          <Icono className="size-3.5" aria-hidden />
-          <span className={cn(!conTexto && 'sr-only 2xl:not-sr-only')}>{texto}</span>
-        </button>
-      ))}
     </div>
   )
 }

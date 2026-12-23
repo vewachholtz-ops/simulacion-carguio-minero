@@ -10,36 +10,10 @@ import { type Equipo, ESTADOS_EQUIPO, type SectorDemo } from './demo'
 import type { Parte } from './equipos'
 import { type Ancla, type EnPantalla, EscenaDistrito, LUGARES_ESCENA, type Luz, type NombreLugar, type Tocado, type Vista } from './escena'
 import { construirInstalaciones, type Instalaciones } from './instalaciones'
-import lugares from './lugares.json'
 import { construirPuerto } from './puerto'
-import { type DefRajo, type RajoTallado, tallarRajos } from './rajos'
+import { BASE, cargar } from './recursos'
 import { aEscena, cargarRelieve, type Relieve, yBorde } from './relieve'
-import type { TexturasTerreno } from './terreno'
 import { COLOR_EQUIPO, COLOR_ESTADO, Punto } from './ui'
-
-const BASE: Record<NombreLugar, string> = { mina: './distrito/', puerto: './distrito/puerto/' }
-
-type Recursos = Promise<{ relieve: Relieve; texturas: TexturasTerreno; rajos: RajoTallado[] }>
-const recursos = new Map<NombreLugar, Recursos>()
-
-function cargar(lugar: NombreLugar): Recursos {
-  const listos = recursos.get(lugar)
-  if (listos) return listos
-  const nuevos = (async () => {
-    const cargador = new THREE.TextureLoader()
-    const base = BASE[lugar]
-    const [relieve, color, normales, entorno, entornoNormales] = await Promise.all([
-      cargarRelieve(base),
-      ...['color', 'normales', 'entorno', 'entorno-normales'].map((x) => cargador.loadAsync(`${base}${x}.webp`)),
-    ])
-    // los rajos se afinan una vez: la cota de la escena (etiquetas, equipos) ya sale de esa grilla
-    const defs = lugar === 'mina' ? (lugares.areas.filter((a) => a.tipo === 'rajo') as unknown as DefRajo[]) : []
-    return { relieve, texturas: { color, normales, entorno, entornoNormales }, rajos: tallarRajos(relieve, defs) }
-  })()
-  recursos.set(lugar, nuevos)
-  nuevos.catch(() => recursos.delete(lugar))
-  return nuevos
-}
 
 /** Hacia dónde queda el otro lugar, en el borde del encuadre: su etiqueta lleva hasta allá. */
 const SALIDA: Record<NombreLugar, { x: number; z: number }> = { mina: { x: -8700, z: -2600 }, puerto: { x: 1500, z: 1500 } }

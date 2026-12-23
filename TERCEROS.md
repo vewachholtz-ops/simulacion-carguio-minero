@@ -6,15 +6,13 @@
 |---|---|---|
 | [React](https://react.dev/) | MIT | La interfaz |
 | [Observable Plot](https://github.com/observablehq/plot) | ISC | Los gráficos |
-| [three.js](https://threejs.org/) | MIT | El gemelo y la maqueta 3D |
+| [three.js](https://threejs.org/) | MIT | Todo el 3D: el gemelo y el turno del simulador |
 | [Lucide](https://lucide.dev/) | ISC | Los íconos |
 | [d3-dsv](https://github.com/d3/d3-dsv) | ISC | Leer el CSV del barrido |
 | [fflate](https://github.com/101arrowz/fflate) | MIT | Armar los Excel que se descargan |
 | [Inter](https://github.com/rsms/inter) | SIL Open Font License 1.1 | La tipografía |
 
 El texto completo de cada licencia se publica junto a la app, en `licencias.txt`.
-
-**Anatomy** ([wheresryan22/anatomy](https://github.com/wheresryan22/anatomy), licencia MIT, © 2026 Ryan): la maqueta toma su estilo y los valores de sus tonos claros y oscuros (`interfaz/src/maqueta/papel.ts`). No se copió código; la maqueta está hecha con three.js.
 
 ## Los datos del distrito en 3D
 

@@ -322,6 +322,37 @@ describe('los camiones', () => {
       e.forEach((a, i) => e.slice(i + 1).forEach((b) => expect(chocan(a, b), `${t} s: ${a.sector} y ${b.sector} en ${Math.round(a.x)}, ${Math.round(a.z)}`).toBe(false)))
     }
   })
+
+  it('no pasan por encima de una pala, de su frente ni de otra máquina, y nunca giran en el lugar', async () => {
+    vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(`public/distrito/${url.split('/').pop()}`)))
+    const r = await cargarRelieve('./distrito/')
+    vi.unstubAllGlobals()
+    const { camiones, montaje } = construirInstalaciones(r, DISTRITO.sectores.filter((s) => s.def.lugar === 'mina').flatMap((s) => s.equipos))
+    const maquinas = [...montaje.equipos.values()].filter((e) => ['PA', 'PE', 'CF', 'BU'].includes(e.tipo))
+    expect(maquinas.length).toBeGreaterThan(15)
+    const e = camiones!.estados
+    const antes = e.map((c) => ({ ...c }))
+    const p = new THREE.Vector3()
+    // en una vuelta completa, cada camión pasa por todo su recorrido
+    for (let t = 0; t < 1200; t += 0.5) {
+      camiones!.mover(t, new THREE.Vector3(1e6, 1e6, 1e6))
+      e.forEach((c, i) => {
+        const donde = `${t} s, en ${Math.round(c.x)}, ${Math.round(c.z)}`
+        for (const m of maquinas) {
+          p.set(m.matriz.elements[12], 0, m.matriz.elements[14])
+          const [dx, dz] = [c.x - p.x, c.z - p.z]
+          if (Math.abs(dx) > 60 || Math.abs(dz) > 60) continue
+          expect(Math.hypot(dx, dz), `${m.codigo}, ${donde}`).toBeGreaterThan(m.tipo === 'CF' ? 17.5 : 19)
+          // el montón que está cavando, por delante
+          const [adelante, alLado] = [dx * Math.cos(m.giro) - dz * Math.sin(m.giro), dx * Math.sin(m.giro) + dz * Math.cos(m.giro)]
+          if (m.tipo === 'PA') expect(adelante > 0 && adelante < 55 && Math.abs(alLado) < 26, `el frente de ${m.codigo}, ${donde}`).toBe(false)
+        }
+        const [anda, gira] = [Math.hypot(c.x - antes[i].x, c.z - antes[i].z), Math.abs(Math.sin(c.rumbo - antes[i].rumbo))]
+        if (t && gira > 0.05) expect(anda / gira, `radio de giro, ${donde}`).toBeGreaterThan(8)
+        antes[i] = { ...c }
+      })
+    }
+  })
 })
 
 describe('los equipos de cerca', () => {

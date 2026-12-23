@@ -2,23 +2,24 @@
 // en su vuelta y los equipos (montaje.ts), cada uno con el mismo código de demo.ts. De noche se encienden las luces.
 import * as THREE from 'three'
 import { construirCaminos } from './camino'
-import { Camiones, type Tarima } from './camiones'
+import { Camiones, type Tarima, type Vehiculos } from './camiones'
 import type { Equipo } from './demo'
 import { BAHIAS } from './equipos'
-import { CARGUIO } from './equipos/mina'
 import { conLuces, enPuntos } from './luces'
 import { Montaje } from './montaje'
 import { correaAerea, fundir, MAT, nave } from './piezas'
 import { ALREDEDORES, construirPlanta, PLANTAS } from './plantas'
 import { aEscena, cota, type Relieve, yDe, yEn } from './relieve'
 import { LUGARES, tramoDeCorrea, unidades } from './unidades'
-import { type Pose, programar } from './vueltas'
+import { antesDeCargar, antesDeVaciar, cargando, delante, llegada, pose } from './maniobras'
+import type { Pose } from './trayecto'
+import { programar, type Sitio } from './vueltas'
 
 /** Lo que hay sobre el relieve de un lugar: la mina o el puerto. */
 export interface Instalaciones {
   grupo: THREE.Group
   montaje: Montaje
-  camiones?: Camiones
+  camiones?: Vehiculos
   /** Las calzadas: de muy lejos no se dibujan, manda la foto. */
   caminos?: THREE.Group
   /** Enciende o apaga las luces de la noche. */
@@ -74,7 +75,9 @@ function laguna(r: Relieve, puntos: LonLat[], material: THREE.Material) {
   return m
 }
 
-export function construirInstalaciones(r: Relieve, equipos: Equipo[]): Instalaciones {
+/** Lo que hay sobre la mina sin contar los camiones: las plantas, las correas, la laguna, los caminos y los equipos (`sin`: los
+ * que no van). También dice dónde carga y dónde vacía un camión, y los pisos que quedan más altos que el terreno. */
+export function construirFijo(r: Relieve, equipos: Equipo[], sin: ReadonlySet<string> = new Set()) {
   const fijo = new THREE.Group()
   const grupo = new THREE.Group()
   grupo.name = 'instalaciones'
@@ -102,42 +105,28 @@ export function construirInstalaciones(r: Relieve, equipos: Equipo[]): Instalaci
   }
   grupo.add(solido)
 
-  const rutas = r.caminos ?? []
   const montaje = new Montaje(
-    unidades(r),
+    unidades(r).filter((u) => !u.equipos.every((e) => sin.has(e.codigo))),
     r,
     new Map(equipos.map((e) => [e.codigo, e])),
     new Set(equipos.filter((e) => e.nota && e.estado === 'operativo').map((e) => e.codigo)),
-    new Set(rutas.map((c) => c.carga)),
+    new Set((r.caminos ?? []).map((c) => c.carga)),
     agua,
   )
   grupo.add(montaje.grupo)
-  const p = new THREE.Vector3()
   luces.push(...enPuntos(montaje))
-
-  // ---- los caminos y la vuelta de cada camión
   const caminos = construirCaminos(r)
   grupo.add(caminos)
+
+  const p = new THREE.Vector3()
   const enLugar = (codigo: string, x: number, z: number, rumbo: number): Pose => {
     const e = montaje.equipos.get(codigo)
     if (!e) return { x: 0, z: 0, rumbo: 0 }
     p.set(x, 0, z).applyMatrix4(e.matriz)
     return { x: p.x, z: p.z, rumbo: e.giro + rumbo }
   }
-  const cargar = (codigo: string): Pose => {
-    if (codigo.startsWith('CF')) return enLugar(codigo, 5, -13, 0)
-    const a = (CARGUIO.angulo * Math.PI) / 180
-    return enLugar(codigo, Math.cos(a) * CARGUIO.radio, -Math.sin(a) * CARGUIO.radio, a + Math.PI / 2)
-  }
-  const defs = LUGARES.filter((l) => l.tipo === 'camino') as ((typeof LUGARES)[number] & { vaciado?: { lat: number; lon: number; giro: number } })[]
-  const turnos = programar(
-    rutas.map((camino, i) => {
-      const v = defs[i]?.vaciado
-      // en un chancador se turnan las dos bahías
-      const vaciar: Pose[] = v ? [{ ...aEscena(r, v.lon, v.lat), rumbo: (v.giro * Math.PI) / 180 }] : BAHIAS.map(([x, z]) => enLugar(camino.descarga, x, z, Math.PI / 2))
-      return { camino, cargar: cargar(camino.carga), vaciar }
-    }),
-  )
+  /** Las dos bahías de un chancador. */
+  const bahias = (chancador: string): Pose[] => BAHIAS.map(([x, z]) => enLugar(chancador, x, z, Math.PI / 2))
   const tarimas: Tarima[] = [...montaje.equipos.values()]
     .filter((e) => e.tipo === 'CH')
     .flatMap((e) =>
@@ -146,10 +135,49 @@ export function construirInstalaciones(r: Relieve, equipos: Equipo[]): Instalaci
         return { x: p.x, z: p.z, y: p.y, giro: e.giro, mx, mz }
       }),
     )
+  return { grupo, montaje, caminos, luces, tarimas, enLugar, bahias }
+}
+
+/** Por dónde pasan los camiones entre el camino y su lugar, donde no basta con una curva. */
+const PASOS: Record<string, Partial<Sitio>> = {
+  'PA-01': { entra: [pose(1075, -6262, -82)] },
+  'PA-07': { deja: 5 },
+  // al medio del rajo norte hay una calle: los vacíos suben por el este y los cargados bajan por el oeste
+  'PA-11': { entra: [pose(4238, -11070, 90), pose(4238, -11150, 90)], sale: [pose(4212, -11214, 182), pose(4174, -11176, -90), pose(4174, -11070, -90)] },
+  // le da la vuelta al cargador y a su montón
+  'CF-02': { entra: [pose(-236, -4320, 88), pose(-213, -4353, 0)], sale: [pose(-160, -4362, 4), pose(-135, -4334, -88), pose(-190, -4279, 208)] },
+  'CH-02': { deja: 2 },
+  'CH-03': { deja: 2 },
+}
+
+export function construirInstalaciones(r: Relieve, equipos: Equipo[]): Instalaciones {
+  const { grupo, montaje, caminos, luces, tarimas, enLugar, bahias } = construirFijo(r, equipos)
+
+  // ---- la vuelta de cada camión
+  const cargar = (codigo: string): Sitio => {
+    const paso = PASOS[codigo] ?? {}
+    // el cargador frontal lo carga por el costado: entra y sale de frente
+    if (codigo.startsWith('CF')) return { lugar: enLugar(codigo, 5, -13, 0), ...paso }
+    const pala = enLugar(codigo, 0, 0, 0)
+    return { lugar: cargando(pala), espera: antesDeCargar(pala), ...paso, entra: [...(paso.entra ?? []), llegada(pala)] }
+  }
+  const rutas = r.caminos ?? []
+  const defs = LUGARES.filter((l) => l.tipo === 'camino') as ((typeof LUGARES)[number] & { vaciado?: { lat: number; lon: number; giro: number } })[]
+  const turnos = programar(
+    rutas.map((camino, i) => {
+      const v = defs[i]?.vaciado
+      if (v) {
+        const lugar = { ...aEscena(r, v.lon, v.lat), rumbo: (v.giro * Math.PI) / 180 }
+        return { camino, cargar: cargar(camino.carga), vaciar: [{ lugar, espera: delante(lugar, 28, 36, 90) }] }
+      }
+      // en un chancador se turnan las dos bahías
+      const dos = bahias(camino.descarga)
+      return { camino, cargar: cargar(camino.carga), vaciar: dos.map((lugar) => ({ lugar, espera: antesDeVaciar(dos), ...PASOS[camino.descarga] })) }
+    }),
+  )
 
   const { nodo, brillo, encender } = conLuces(luces)
   grupo.add(nodo)
-
   const camiones = new Camiones(
     r,
     turnos.map((t, i) => ({ turnos: t, sector: rutas[i].sector })),

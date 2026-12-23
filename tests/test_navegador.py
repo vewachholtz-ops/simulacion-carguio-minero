@@ -1,9 +1,9 @@
 """La app web en un navegador de verdad. El gemelo: carga su relieve, se toca un equipo y se ve de cerca con
 sus partes, se viaja al puerto y se vuelve, se hace el recorrido, y el proceso, el calendario, las personas y
-los costos muestran los mismos equipos y llevan de uno a otro. El simulador, en su propio espacio: el turno se
-anima, los controles cambian la flota, el barrido corre en el navegador, los datos mal escritos se avisan sin
-romper nada, y «Tu mina» arma una mina desde cero, la guarda, la descarga (el mismo JSON que lee Python), la
-compara y la abre desde un enlace.
+los costos muestran los mismos equipos y llevan de uno a otro. El simulador, en su propio espacio: el turno
+corre en 3D dentro del rajo (o en un mapa plano, si no hay WebGL), los controles cambian la flota, el barrido
+corre en el navegador, los datos mal escritos se avisan sin romper nada, y «Tu mina» arma una mina desde cero,
+la guarda, la descarga (el mismo JSON que lee Python), la compara y la abre desde un enlace.
 
 Necesita la app construida y Chromium para Playwright:
 
@@ -50,7 +50,7 @@ def url():
 def navegador():
     with playwright.sync_playwright() as p:
         try:
-            # WebGL por software, para que la maqueta 3D también se pruebe sin tarjeta gráfica
+            # WebGL por software, para que el 3D también se pruebe sin tarjeta gráfica
             b = p.chromium.launch(
                 executable_path=os.environ.get("CHROMIUM") or None,
                 args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
@@ -87,8 +87,14 @@ def gemelo(navegador):
     yield from _abrir(navegador, paciencia=PACIENCIA, reduced_motion="reduce", device_scale_factor=0.5)
 
 
-def _hora(pagina) -> str:
-    return pagina.locator("aside[aria-label=Despacho] p.ancha").inner_text()
+@pytest.fixture
+def turno(navegador):
+    # con movimiento: el reloj del turno tiene que avanzar solo
+    yield from _abrir(navegador, paciencia=PACIENCIA, device_scale_factor=0.5)
+
+
+def _reloj(pagina):
+    return pagina.locator("aside[aria-label=Despacho] p.ancha")
 
 
 def _escena(pagina, lugar: str = "distrito"):
@@ -276,7 +282,7 @@ def test_del_calendario_a_la_orden_a_la_persona_y_a_los_costos(gemelo, url):
 
 def test_el_simulador_tiene_su_propio_espacio(pagina, url):
     pagina.goto(f"{url}#proceso")
-    # se arma recién al entrar: si no, su maqueta dibujaría escondida mientras se mira el gemelo
+    # se arma recién al entrar: si no, su 3D dibujaría escondido mientras se mira el gemelo
     assert pagina.locator("#simular").count() == 0
     pagina.get_by_role("link", name=re.compile("^Simulador")).click()
     vistas = pagina.get_by_role("navigation", name="Vistas del simulador")
@@ -285,31 +291,51 @@ def test_el_simulador_tiene_su_propio_espacio(pagina, url):
     _actual(pagina.get_by_role("link", name="Distrito 3D", exact=True))
 
 
-def test_el_turno_avanza_y_los_controles_cambian_la_flota(pagina, url):
-    pagina.goto(f"{url}#turno")
-    # el turno, con la maqueta 3D dibujada
-    assert pagina.get_by_role("link", name="Un turno", exact=True).get_attribute("aria-current") == "page"
-    pagina.locator("#simular canvas").wait_for(timeout=30_000)
-    inicio = _hora(pagina)
-    # El primer render 3D por software puede tardar en CI. Esperar el cambio real del reloj,
-    # manteniendo un límite: una animación detenida debe seguir haciendo fallar la prueba.
-    playwright.expect(pagina.locator("aside[aria-label=Despacho] p.ancha")).not_to_have_text(
-        inicio, timeout=10_000
-    )
-    pagina.get_by_role("button", name="Pausar").click()
-    pagina.get_by_label("Minuto del turno").fill("300")
-    assert _hora(pagina) == "13:00"
-    despacho = pagina.locator("aside[aria-label=Despacho]")
-    assert "2 de 2" in despacho.inner_text()
+def test_el_turno_avanza_y_los_controles_cambian_la_flota(turno, url):
+    turno.goto(f"{url}#turno")
+    _actual(turno.get_by_role("link", name="Un turno", exact=True))
+    # el rajo, con sus palas y sus camiones
+    _escena(turno, "simular")
+    inicio = _reloj(turno).inner_text()
+    playwright.expect(_reloj(turno)).not_to_have_text(inicio, timeout=PACIENCIA)
+    turno.get_by_role("button", name="Pausar").click()
+    turno.get_by_label("Minuto del turno").fill("300")
+    playwright.expect(_reloj(turno)).to_have_text("13:00")
+    despacho = turno.locator("aside[aria-label=Despacho]")
+    _dice(despacho, "2 de 2")
+    # la cámara va a una pala, y detrás de un camión
+    mirar = turno.get_by_role("group", name="Qué mirar")
+    mirar.get_by_role("button", name="Pala 2").click()
+    playwright.expect(mirar.get_by_role("button", name="Pala 2")).to_have_attribute("aria-pressed", "true")
+    mirar.get_by_role("button", name="Seguir un camión").click()
+    cartel = turno.locator("#simular [data-escenario] button", has_text="va cargado")
+    playwright.expect(cartel).to_have_css("opacity", "1", timeout=PACIENCIA)
+    # otra flota: el mismo minuto, simulado de nuevo
     despacho.get_by_role("radio", name="3", exact=True).click()
-    assert " de 3" in despacho.inner_text()
+    _dice(despacho, " de 3")
+    mirar.get_by_role("button", name="Pala 3").wait_for()
     despacho.get_by_role("button", name="Un camión más").click()
-    assert "13" in despacho.locator("span.ancha").inner_text()
+    _dice(despacho.locator("span.ancha"), "13")
     despacho.get_by_role("radio", name="Sin fallas").click()
-    assert pagina.locator("svg text", has_text="reparación").count() == 0
+    playwright.expect(turno.locator("svg text", has_text="reparación")).to_have_count(0)
+    playwright.expect(_reloj(turno)).to_have_text("13:00")
     # el formulario de «Tu mina» sigue a los controles del simulador
-    assert pagina.locator("#mina-camiones").input_value() == "13"
-    assert pagina.locator("#mina-palas").input_value() == "3"
+    assert turno.locator("#mina-camiones").input_value() == "13"
+    assert turno.locator("#mina-palas").input_value() == "3"
+
+
+def test_sin_webgl_el_turno_se_ve_en_un_mapa_plano(pagina, url):
+    pagina.add_init_script(
+        "const original = HTMLCanvasElement.prototype.getContext;"
+        "HTMLCanvasElement.prototype.getContext = function (tipo, ...a) {"
+        "  return /webgl/.test(tipo) ? null : original.call(this, tipo, ...a) }"
+    )
+    pagina.goto(f"{url}#turno")
+    mapa = pagina.locator("#simular [data-escenario] svg[role=img]")
+    mapa.wait_for()
+    inicio = _reloj(pagina).inner_text()
+    playwright.expect(_reloj(pagina)).not_to_have_text(inicio)
+    assert pagina.locator("#simular canvas").count() == 0
 
 
 def test_el_barrido_corre_en_el_navegador(pagina, url):

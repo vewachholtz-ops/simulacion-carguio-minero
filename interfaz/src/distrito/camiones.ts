@@ -27,26 +27,35 @@ export interface EstadoCamion extends EnVuelta {
   sector: string
 }
 
-export class Camiones {
+/** Lo que se dibuja de cada camión: dónde está, cuánto rodó, cuánto subió la tolva y cuánta carga lleva. */
+export type CamionDibujado = EnVuelta & { y: number }
+
+/** Los camiones que se ven, sin importar quién los mueva: los de la ruta del gemelo o los de un turno simulado. */
+export interface Vehiculos {
+  readonly grupo: THREE.Group
+  readonly estados: CamionDibujado[]
+  encender: (si: boolean) => void
+  /** Si hacen sombra: solo de cerca, cuando la sombra se rehace en cada cuadro. */
+  sombrear: (si: boolean) => void
+  /** Pone cada camión donde le toca a los `t` segundos; `ojo` es la cámara. */
+  mover: (t: number, ojo: THREE.Vector3) => void
+  /** El camión más cercano a un punto, para seguirlo; -1 si no hay. */
+  masCerca: (sector: string, x: number, z: number) => number
+}
+
+/** Dibuja hasta `n` camiones sobre el terreno. */
+export class FlotaCamiones {
   readonly grupo = new THREE.Group()
-  readonly estados: EstadoCamion[] = []
-  private lista: Turno[] = []
   private lejos: THREE.InstancedMesh[]
   private cerca: { chasis: THREE.InstancedMesh[]; tolva: THREE.InstancedMesh[]; carga: THREE.InstancedMesh[]; rueda: THREE.InstancedMesh[] }
   private luces: THREE.Points
 
   constructor(
     private r: Relieve,
-    rutas: { turnos: Turno[]; sector: string }[],
+    readonly n: number,
     private tarimas: Tarima[],
     materialLuz: THREE.PointsMaterial,
   ) {
-    for (const { turnos, sector } of rutas)
-      for (const turno of turnos) {
-        this.lista.push(turno)
-        this.estados.push({ x: 0, y: 0, z: 0, rumbo: 0, rodado: 0, tolva: 0, carga: 0, sector })
-      }
-    const n = this.lista.length
     const instancias = (g: THREE.Object3D, cuantas: number) =>
       (g.children as THREE.Mesh[]).map((m) => {
         const i = new THREE.InstancedMesh(m.geometry, m.material, Math.max(1, cuantas))
@@ -65,11 +74,14 @@ export class Camiones {
     this.luces.frustumCulled = false
     this.luces.visible = false
     this.grupo.add(this.luces)
-    this.mover(0, new THREE.Vector3(1e6, 1e6, 1e6))
   }
 
   encender(si: boolean) {
     this.luces.visible = si
+  }
+
+  sombrear(si: boolean) {
+    for (const mallas of Object.values(this.cerca)) for (const m of mallas) m.castShadow = si
   }
 
   private piso(x: number, z: number) {
@@ -81,8 +93,8 @@ export class Camiones {
     return yEn(this.r, x, z) + 0.5
   }
 
-  /** Pone cada camión donde le toca a los `t` segundos; `ojo` es la cámara. */
-  mover(t: number, ojo: THREE.Vector3) {
+  /** Los dibuja, cada uno inclinado como el suelo que pisa; deja en cada estado su altura. */
+  dibujar(estados: CamionDibujado[], ojo: THREE.Vector3) {
     const m = new THREE.Matrix4()
     const parte = new THREE.Matrix4()
     const q = new THREE.Quaternion()
@@ -95,8 +107,8 @@ export class Camiones {
     let cerca = 0
     let conCarga = 0
     let ruedas = 0
-    this.lista.forEach(({ vuelta, fase }, i) => {
-      const e = enVuelta(vuelta, t + fase, this.estados[i]) as EstadoCamion
+    estados.forEach((e, i) => {
+      if (i >= this.n) return
       const [ux, uz] = [Math.cos(e.rumbo), -Math.sin(e.rumbo)]
       const eje = MEDIO_EJE * ESCALA_MINA
       const adelante = this.piso(e.x + ux * eje, e.z + uz * eje)
@@ -105,8 +117,10 @@ export class Camiones {
       pos.set(e.x, e.y, e.z)
       giro.set(0, e.rumbo, Math.atan2(adelante - atras, 2 * eje))
       m.compose(pos, q.setFromEuler(giro), escala)
-      focos.setXYZ(i, e.x + ux * 11, e.y + 8, e.z + uz * 11)
-      if (pos.distanceToSquared(ojo) > CERCA * CERCA) {
+      const lejania = pos.distanceTo(ojo)
+      // de muy cerca el brillo de las luces taparía al camión: se guarda bajo tierra
+      focos.setXYZ(i, e.x + ux * 11, lejania < 240 ? -5000 : e.y + 8, e.z + uz * 11)
+      if (lejania > CERCA) {
         for (const malla of this.lejos) malla.setMatrixAt(lejos, m)
         lejos++
         return
@@ -139,6 +153,40 @@ export class Camiones {
     cerrar(this.cerca.carga, conCarga)
     cerrar(this.cerca.rueda, ruedas)
     focos.needsUpdate = true
+  }
+}
+
+/** Los del gemelo: cada uno da siempre la misma vuelta. */
+export class Camiones implements Vehiculos {
+  readonly estados: EstadoCamion[] = []
+  private lista: Turno[] = []
+  private flota: FlotaCamiones
+
+  constructor(r: Relieve, rutas: { turnos: Turno[]; sector: string }[], tarimas: Tarima[], materialLuz: THREE.PointsMaterial) {
+    for (const { turnos, sector } of rutas)
+      for (const turno of turnos) {
+        this.lista.push(turno)
+        this.estados.push({ x: 0, y: 0, z: 0, rumbo: 0, rodado: 0, tolva: 0, carga: 0, sector })
+      }
+    this.flota = new FlotaCamiones(r, this.lista.length, tarimas, materialLuz)
+    this.mover(0, new THREE.Vector3(1e6, 1e6, 1e6))
+  }
+
+  get grupo() {
+    return this.flota.grupo
+  }
+
+  encender(si: boolean) {
+    this.flota.encender(si)
+  }
+
+  sombrear(si: boolean) {
+    this.flota.sombrear(si)
+  }
+
+  mover(t: number, ojo: THREE.Vector3) {
+    this.lista.forEach(({ vuelta, fase }, i) => enVuelta(vuelta, t + fase, this.estados[i]))
+    this.flota.dibujar(this.estados, ojo)
   }
 
   /** El camión más cercano a un punto, de un sector: para seguirlo. */

@@ -1,13 +1,8 @@
 // La vuelta de un camión: va vacío hasta la pala, se da vuelta y retrocede para que lo carguen, vuelve cargado al chancador
 // (o al botadero), retrocede hasta el tope, levanta la tolva, vacía y parte de nuevo.
-import { type Camino } from './relieve'
-
-/** Un lugar y hacia dónde mira: el rumbo es el giro alrededor de la vertical, con 0 hacia el este (+x). */
-export interface Pose {
-  x: number
-  z: number
-  rumbo: number
-}
+import { entrada } from './maniobras'
+import type { Camino } from './relieve'
+import { type Pose, Trazo } from './trayecto'
 
 export interface Vuelta {
   /** El momento de cada punto, en segundos desde que parte vacío. */
@@ -26,103 +21,64 @@ export interface Vuelta {
   cargando: [number, number]
 }
 
-/** Cuánto se aparta cada sentido del eje del camino, en metros. */
-export const PISTA = 7.4
+/** Un lugar donde los camiones cargan o vacían, y cómo se llega y se sale de él. */
+export interface Sitio {
+  lugar: Pose
+  /** De dónde retroceden; si no hay, llegan de frente. */
+  espera?: Pose
+  /** Por dónde pasan entre el camino y su lugar. */
+  entra?: Pose[]
+  sale?: Pose[]
+  /** Cuántos puntos antes del final dejan el camino, y cuántos más allá lo vuelven a tomar. */
+  deja?: number
+  toma?: number
+}
+
 /** En metros por segundo del reloj de los camiones. */
 const VELOCIDAD = { camino: 34, maniobra: 13, reversa: 7 }
-const PAUSA = { carga: 46, vaciado: 15 }
-/** Cuánto avanza de frente antes de retroceder hasta su lugar. */
-const RETROCESO = 44
+const PAUSA = { reversa: 1.4, carga: 46, vaciado: 15 }
 
-export function armarVuelta(c: Camino, cargar: Pose, vaciar: Pose, velocidad = VELOCIDAD.camino): Vuelta {
+export function armarVuelta(c: Camino, cargar: Sitio, vaciar: Sitio, velocidad = VELOCIDAD.camino): Vuelta {
   const P: number[][] = []
   let t = 0
   let rodado = 0
-  const poner = (x: number, z: number, rumbo: number, tolva: number, carga: number) => P.push([t, x, z, rumbo, rodado, tolva, carga])
-
-  const eje = c.puntos
-  /** Un sentido del camino, por su pista. */
-  const lado = (alReves: boolean, carga: number) => {
-    const p = alReves ? [...eje].reverse() : eje
-    p.forEach(([x, z], i) => {
-      const [ax, az] = p[Math.max(0, i - 1)]
-      const [bx, bz] = p[Math.min(p.length - 1, i + 1)]
-      const l = Math.hypot(bx - ax, bz - az) || 1
-      const [ux, uz] = [(bx - ax) / l, (bz - az) / l]
-      const [px, pz] = [x - uz * PISTA, z + ux * PISTA]
-      if (i) avanzar(Math.hypot(px - P[P.length - 1][1], pz - P[P.length - 1][2]), velocidad, 1)
-      poner(px, pz, Math.atan2(-uz, ux), 0, carga)
-    })
-  }
-  const avanzar = (d: number, v: number, sentido: number) => {
-    t += d / v
-    rodado += d * sentido
-  }
-  const ultima = (): Pose => {
-    const u = P[P.length - 1]
-    return { x: u[1], z: u[2], rumbo: u[3] }
-  }
-  const dir = (r: number) => [Math.cos(r), -Math.sin(r)]
-  /** Una curva suave de una pose a otra, siempre de frente. */
-  const curva = (b: Pose, carga: number) => {
-    const a = ultima()
-    const d = Math.hypot(b.x - a.x, b.z - a.z)
-    const k = Math.max(12, d * 0.46)
-    const [ax, az] = dir(a.rumbo)
-    const [bx, bz] = dir(b.rumbo)
-    const p = [[a.x, a.z], [a.x + ax * k, a.z + az * k], [b.x - bx * k, b.z - bz * k], [b.x, b.z]]
-    const en = (s: number) => [0, 1].map((e) => (1 - s) ** 3 * p[0][e] + 3 * (1 - s) ** 2 * s * p[1][e] + 3 * (1 - s) * s * s * p[2][e] + s ** 3 * p[3][e])
-    const n = Math.max(6, Math.round(d / 3))
-    let antes = p[0]
-    for (let i = 1; i <= n; i++) {
-      const q = en(i / n)
-      avanzar(Math.hypot(q[0] - antes[0], q[1] - antes[1]), VELOCIDAD.maniobra, 1)
-      const s = en(Math.min(1, i / n + 0.02))
-      const r = i === n ? b.rumbo : Math.atan2(-(s[1] - q[1]), s[0] - q[0])
-      poner(q[0], q[1], r, 0, carga)
-      antes = q
+  const poner = (q: Pose, tolva: number, carga: number) => P.push([t, q.x, q.z, q.rumbo, rodado, tolva, carga])
+  const andar = (trazo: Trazo, carga: number) => {
+    const [t0, r0] = [t, rodado]
+    for (const q of trazo.listo().puntos()) {
+      ;[t, rodado] = [t0 + q.t, r0 + q.rodado]
+      poner(q, 0, carga)
     }
   }
-  /** Llega a su lugar: pasa de largo, se alinea y retrocede. */
-  const arrimarse = (l: Pose, carga: number) => {
-    const [dx, dz] = dir(l.rumbo)
-    curva({ x: l.x + dx * RETROCESO, z: l.z + dz * RETROCESO, rumbo: l.rumbo }, carga)
-    t += 1.4
-    const n = 10
-    for (let i = 1; i <= n; i++) {
-      avanzar(RETROCESO / n, VELOCIDAD.reversa, -1)
-      const s = RETROCESO * (1 - i / n)
-      poner(l.x + dx * s, l.z + dz * s, l.rumbo, 0, carga)
-    }
+  const ir = (de: Sitio, a: Sitio, eje: Camino['puntos'], carga: number) => {
+    const tramo = eje.slice(de.toma ?? 0, eje.length - (a.deja ?? 0))
+    const trazo = new Trazo(de.lugar)
+    for (const q of [...(de.sale ?? []), entrada(tramo)]) trazo.curva(q, VELOCIDAD.maniobra)
+    trazo.camino(tramo, velocidad)
+    for (const q of [...(a.entra ?? []), a.espera ?? a.lugar]) trazo.curva(q, VELOCIDAD.maniobra)
+    andar(trazo, carga)
+    if (!a.espera) return
+    t += PAUSA.reversa
+    andar(new Trazo(a.espera).reversa(a.lugar, VELOCIDAD.reversa), carga)
   }
 
-  lado(false, 0)
-  arrimarse(cargar, 0)
+  ir(vaciar, cargar, c.puntos, 0)
   const desde = t
   // la pala lo llena de a baldadas
   for (let k = 1; k <= 4; k++) {
     t += PAUSA.carga / 4
-    poner(cargar.x, cargar.z, cargar.rumbo, 0, k === 1 ? 0.25 : k / 4)
+    poner(cargar.lugar, 0, k / 4)
   }
   const hasta = t
-  const salida = (alReves: boolean): Pose => {
-    const p = alReves ? [...eje].reverse() : eje
-    const l = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) || 1
-    const [ux, uz] = [(p[1][0] - p[0][0]) / l, (p[1][1] - p[0][1]) / l]
-    return { x: p[0][0] - uz * PISTA, z: p[0][1] + ux * PISTA, rumbo: Math.atan2(-uz, ux) }
-  }
-  curva(salida(true), 1)
-  lado(true, 1)
-  arrimarse(vaciar, 1)
+  ir(cargar, vaciar, [...c.puntos].reverse(), 1)
   t += 2
-  poner(vaciar.x, vaciar.z, vaciar.rumbo, 0, 1)
+  poner(vaciar.lugar, 0, 1)
   t += PAUSA.vaciado * 0.4
-  poner(vaciar.x, vaciar.z, vaciar.rumbo, 1, 0.1)
+  poner(vaciar.lugar, 1, 0.1)
   t += PAUSA.vaciado * 0.2
-  poner(vaciar.x, vaciar.z, vaciar.rumbo, 1, 0)
+  poner(vaciar.lugar, 1, 0)
   t += PAUSA.vaciado * 0.4
-  poner(vaciar.x, vaciar.z, vaciar.rumbo, 0, 0)
-  curva(salida(false), 0)
+  poner(vaciar.lugar, 0, 0)
 
   // los rumbos, seguidos: sin saltos de una vuelta completa
   for (let i = 1; i < P.length; i++) {
@@ -167,9 +123,9 @@ export function enVuelta(v: Vuelta, t: number, sal: EnVuelta) {
 
 export interface Ruta {
   camino: Camino
-  cargar: Pose
+  cargar: Sitio
   /** Dónde vacían: si hay más de un lugar, se turnan. */
-  vaciar: Pose[]
+  vaciar: Sitio[]
 }
 
 /** Un camión: su vuelta y en qué momento de ella parte. */

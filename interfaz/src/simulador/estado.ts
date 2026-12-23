@@ -18,6 +18,8 @@ export interface Camion {
 export interface Foto {
   camiones: Camion[]
   palas: EstadoPala[]
+  /** Cuántos camiones esperan en cada pala. */
+  colas: number[]
   descargando: boolean
   /** Toneladas que llegaron al chancador desde el inicio del turno y después del calentamiento. */
   toneladas: number
@@ -121,6 +123,7 @@ export function preparar(p: Parametros, registro: Registro, posPalas: Punto[]) {
     return {
       camiones,
       palas,
+      colas: posPalas.map((_, i) => filas.get(`p${i}`)?.length ?? 0),
       descargando: cuenta.descargando > 0,
       toneladas: hechas * p.capacidadT,
       toneladasEfectivas: Math.max(0, hechas - antesDelCalentamiento) * p.capacidadT,

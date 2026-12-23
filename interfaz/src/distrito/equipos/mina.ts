@@ -148,8 +148,8 @@ export function camionArmado() {
 
 // ---------------------------------------------------------------- la pala eléctrica
 
-/** Dónde se pone el camión para que la pala lo cargue: a esta distancia del centro, en este rumbo respecto del frente de excavación. */
-export const CARGUIO = { radio: 14.6, angulo: -112 }
+/** Cuánto gira la pala para vaciar, en grados: el camión queda a su derecha. */
+const HACIA_EL_CAMION = -112
 
 export function pala(codigo: string, estado: EstadoEquipo, conCamion: boolean): Modelo {
   const o = new Obra()
@@ -225,9 +225,9 @@ export function pala(codigo: string, estado: EstadoEquipo, conCamion: boolean): 
   // el camión que espera su carga
   const camion = conCamion ? camionArmado() : null
   if (camion) {
-    const a = (CARGUIO.angulo * Math.PI) / 180
-    camion.grupo.position.set(Math.cos(a) * CARGUIO.radio, 0, -Math.sin(a) * CARGUIO.radio)
-    camion.grupo.rotation.y = a + Math.PI / 2
+    // de espaldas al frente, igual que los que van y vienen (maniobras.ts)
+    camion.grupo.position.set(-7.4, 0, 13.1)
+    camion.grupo.rotation.y = (168 * Math.PI) / 180
     grupo.add(camion.grupo)
   }
 
@@ -242,7 +242,7 @@ export function pala(codigo: string, estado: EstadoEquipo, conCamion: boolean): 
     const gira = entre(c, 9, 13.5) * (1 - entre(c, 16.5, 21.5))
     const baja = entre(c, 19, 25.5)
     const alto = cava * (1 - baja)
-    torre.rotation.y = (CARGUIO.angulo * Math.PI * gira) / 180
+    torre.rotation.y = (HACIA_EL_CAMION * Math.PI * gira) / 180
     const ang = THREE.MathUtils.lerp(-1.22, -0.12, alto)
     const largo = THREE.MathUtils.lerp(1.1, 3.2, Math.sin(Math.min(1, cava) * Math.PI * 0.5)) * (1 - baja) + 1.1 * baja - 1.6 * gira
     munon.rotation.z = ang

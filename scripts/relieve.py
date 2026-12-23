@@ -313,6 +313,7 @@ def tallar_caminos(h: np.ndarray, e: Encuadre, lugares: dict) -> tuple[np.ndarra
     sal = h.copy()
     perfiles = []
     tallados: list[np.ndarray] = []
+    pisos = {d["nombre"]: e.xz(d["lon"], d["lat"]) for d in lugares["nivelar"]}
     for d in (i for i in lugares["instalaciones"] if i["tipo"] == "camino"):
         eje, andado = recorrer(a_metros(d["puntos"], e), 6)
         # las esquinas del trazado, redondeadas
@@ -327,16 +328,24 @@ def tallar_caminos(h: np.ndarray, e: Encuadre, lugares: dict) -> tuple[np.ndarra
             dist, cual = cKDTree(previo[:, :2]).query(eje)
             junto = dist < 17
             z[junto] = previo[cual[junto], 2]
-        fija = z[junto]
+        # las puntas llegan al piso de su equipo: así no queda un cerro de tierra entre el camino y la losa
+        quietos = junto.copy()
+        for i, codigo in ((0, d["descarga"]), (-1, d["carga"])):
+            if codigo in pisos and not junto[i]:
+                x, y = pisos[codigo]
+                fila, columna = (y + e.mitad_z) / paso, (x + e.mitad_x) / paso
+                z[i] = ndimage.map_coordinates(h, [[fila], [columna]], order=1, mode="nearest")[0]
+                quietos[i] = True
+        fija = z[quietos]
         tope = 0.10 * (andado[1] - andado[0])
-        for _ in range(400):
+        for _ in range(4000):
             salto = np.diff(z)
             exceso = salto - np.clip(salto, -tope, tope)
             if np.abs(exceso).max() < 0.01:
                 break
             z[:-1] += exceso / 2
             z[1:] -= exceso / 2
-            z[junto] = fija
+            z[quietos] = fija
         tallados.append(np.column_stack([eje, z]))
         # el terreno a menos de 17 m del eje toma su cota; hasta los 40 m, un talud
         (x0, z0), (x1, z1) = np.floor(en_px.min(0) - 6).astype(int), np.ceil(en_px.max(0) + 6).astype(int)

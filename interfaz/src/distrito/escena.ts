@@ -101,6 +101,8 @@ const POLAR_PLANTA = 0.0001
 const DISTANCIA_CAMIONES = 11_000
 /** Más cerca que esto, las paredes de los rajos pasan de la foto a bancos en 3D. */
 const DISTANCIA_BANCOS = 6400
+/** Más cerca que esto, la sombra se rehace en cada cuadro y los camiones tienen la suya. */
+const DISTANCIA_SOMBRA = 680
 /** Cómo se mira un lugar entero, y qué tiene. */
 export interface LugarEscena {
   /** El punto que mira la vista general, en metros desde el centro; en una pantalla más alta que ancha no cabe todo. */
@@ -111,6 +113,12 @@ export interface LugarEscena {
   altura: number
   distancia: number
   conMar?: boolean
+  /** En una pantalla más alta que ancha, otra forma de mirarlo, si hace falta. */
+  angosto?: { azimut: number; altura: number; distancia: number }
+  /** Hasta dónde se puede mover lo que se mira, desde el centro, y alejar la cámara, en metros. */
+  limites?: { radio: number; lejos: number }
+  /** Lo que se mira es el movimiento (un turno simulado): si el equipo es lento, en vez de detenerse baja la resolución. */
+  vivo?: boolean
 }
 
 export const LUGARES_ESCENA = {
@@ -162,11 +170,22 @@ export class EscenaDistrito {
   private luz: Luz = 'dia'
   private instalaciones: Instalaciones | null = null
   private quietos = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  /** Cada cuántos milisegundos se dibuja, como mucho, cuando lo único que se mueve son los equipos. */
+  private cadencia = 30
+  /** Detenidos a pedido: el turno está en pausa. */
+  private enPausa = false
+  /** En un equipo lento, cuánto se espera entre un cuadro y otro para que la página responda. */
+  private descanso = 0
+  private respiro = 0
   private menosMovimiento = this.quietos
   /** El azimut del sol, y hacia dónde va cuando se mira un equipo: siempre alumbra por el lado que se ve. */
   private azimutSol = LUCES.dia.sol.azimut
   private solPedido: number | null = null
   private zonaSombra = { x: 0, z: 0, mitad: 0 }
+  /** De cerca la sombra se rehace en cada cuadro, así acompaña a lo que se mueve. Es la mitad del trabajo de dibujar: en un
+   * equipo lento es lo primero que se deja de hacer. */
+  private sombraViva = false
+  private sinSombra = false
   /** El camión que se sigue, y cuánto gira la cámara por segundo en el recorrido. */
   private siguiendo = -1
   private deriva = 0
@@ -205,7 +224,7 @@ export class EscenaDistrito {
     this.controles.dampingFactor = 0.09
     this.controles.screenSpacePanning = false
     this.controles.minDistance = 22
-    this.controles.maxDistance = 46_000
+    this.controles.maxDistance = lugar.limites?.lejos ?? 46_000
     this.controles.maxPolarAngle = 84 * RAD
     this.controles.zoomToCursor = true
     this.controles.addEventListener('change', () => {
@@ -232,6 +251,11 @@ export class EscenaDistrito {
     this.terreno = construirTerreno(relieve, texturas, rajos, this.render.capabilities.getMaxAnisotropy(), lugar.conMar)
     this.grupo.add(this.terreno.grupo)
     this.escena.add(this.boveda.malla)
+    if (lugar.vivo) {
+      this.cadencia = 12
+      // el turno se dibuja aunque se haya pedido menos movimiento: lo mueve la persona con su reloj
+      this.quietos = false
+    }
     this.ponerLuz('dia')
     this.ajustar()
     this.vistaGeneral(false)
@@ -277,6 +301,7 @@ export class EscenaDistrito {
     this.boveda.poner(a.bruma, a.cenit)
     this.terreno?.suelo.uniformes.cieloMar.value.set(a.bruma).lerp(new THREE.Color(a.cenit), 0.35)
     this.instalaciones?.encender(luz === 'noche')
+    this.prenderFocos()
     this.sombrear()
     this.ensuciar()
   }
@@ -327,8 +352,17 @@ export class EscenaDistrito {
 
   private limitarObjetivo() {
     const t = this.controles.target
+    const antes = t.clone()
     t.x = THREE.MathUtils.clamp(t.x, -this.relieve.ladoX / 2, this.relieve.ladoX / 2)
     t.z = THREE.MathUtils.clamp(t.z, -this.relieve.ladoZ / 2, this.relieve.ladoZ / 2)
+    const { limites, centro } = this.lugar
+    const lejos = limites ? Math.hypot(t.x - centro.x, t.z - centro.z) / limites.radio : 0
+    if (lejos > 1) {
+      t.x = centro.x + (t.x - centro.x) / lejos
+      t.z = centro.z + (t.z - centro.z) / lejos
+    }
+    // la cámara se devuelve lo mismo: se topa con el borde, no se tuerce
+    this.camara.position.add(t.clone().sub(antes))
   }
 
   /** La cámara no se mete bajo el suelo. */
@@ -414,8 +448,9 @@ export class EscenaDistrito {
     this.volar(objetivo, new THREE.Spherical(distancia, this.planta ? POLAR_PLANTA : POLAR_3D, this.esferica().theta), 1500, animar)
   }
 
-  /** Vuela a una vista elegida, y se queda girando despacio si se pide (el recorrido). */
-  volarVista(v: Vista, deriva = 0) {
+  /** Vuela a una vista elegida, y se queda girando despacio si se pide (el recorrido). Con `foco`, de noche se alumbra algo de
+   * ese tamaño, en metros. */
+  volarVista(v: Vista, deriva = 0, foco = 0) {
     const objetivo = new THREE.Vector3(v.x, v.y ?? yEn(this.relieve, v.x, v.z), v.z)
     // en una pantalla angosta un equipo tiene que caber entero; a un paisaje se le pueden cortar los lados
     const deCerca = v.distancia < 1500
@@ -424,6 +459,7 @@ export class EscenaDistrito {
     this.solPedido = deCerca ? this.solPara(v.azimut * RAD, objetivo) : null
     this.volar(objetivo, deCerca ? this.despejada(objetivo, hacia) : hacia, v.dura ?? 2600)
     this.deriva = this.menosMovimiento ? 0 : deriva
+    if (foco) this.alumbrar(objetivo, foco, hacia.theta)
   }
 
   /** El sol que alumbra lo que mira una cámara puesta en ese azimut (0 desde el sur): algo de costado, para que haya relieve, y
@@ -485,19 +521,43 @@ export class EscenaDistrito {
     this.focos.forEach((f, i) => {
       const a = theta + (i ? -0.9 : 0.8)
       f.position.set(p.x + Math.sin(a) * r, p.y + r * 0.62, p.z + Math.cos(a) * r)
-      f.intensity = this.luz === 'noche' ? r * r * (i ? 2.2 : 4.6) : 0
       f.distance = r * 5
-      f.userData.r = r
+      f.userData.brillo = r * r * (i ? 2.2 : 4.6)
     })
+    this.prenderFocos()
+  }
+
+  /** Los mismos dos focos, puestos a mano: dónde y hasta dónde alumbra cada uno. */
+  ponerFocos(lugares: { x: number; y: number; z: number; alcance: number }[]) {
+    this.focos.forEach((f, i) => {
+      const q = lugares[i]
+      if (q) f.position.set(q.x, q.y, q.z)
+      f.distance = q?.alcance ?? 1
+      f.userData.brillo = q ? q.alcance * q.alcance * 0.2 : 0
+    })
+    this.prenderFocos()
+    this.ensuciar()
+  }
+
+  /** Los focos van con el camión que se sigue. */
+  private alumbrarCamion() {
+    const e = this.instalaciones?.camiones?.estados[this.siguiendo]
+    if (e) this.alumbrar(new THREE.Vector3(e.x, e.y + 5, e.z), 26, e.rumbo + Math.PI / 2 - 2.5)
+  }
+
+  private prenderFocos() {
+    for (const f of this.focos) f.intensity = this.luz === 'noche' ? (f.userData.brillo ?? 0) : 0
   }
 
   /** Sigue al camión de un sector que esté más cerca de lo que se mira. */
   seguirCamion(sector: string, x: number, z: number) {
-    const c = this.instalaciones?.camiones
-    if (!c) return
-    const i = c.masCerca(sector, x, z)
-    if (i < 0) return
-    const e = c.estados[i]
+    this.seguirA(this.instalaciones?.camiones?.masCerca(sector, x, z) ?? -1)
+  }
+
+  /** Sigue a un camión, por su número. */
+  seguirA(i: number) {
+    const e = this.instalaciones?.camiones?.estados[i]
+    if (!e) return
     const objetivo = new THREE.Vector3(e.x, e.y + 5, e.z)
     const theta = e.rumbo + Math.PI / 2 - 2.5
     this.solPedido = this.solPara(theta, objetivo)
@@ -513,12 +573,13 @@ export class EscenaDistrito {
     if (this.planta) return entero * (aspecto < 1 ? 1.72 : Math.max(1, 1.6 / aspecto))
     // en el puerto la ficha siempre está abierta: se mira según lo que queda libre
     if (this.lugar.conMar) return this.lugar.distancia * Math.max(1, 1.2 / this.aspectoLibre())
-    return this.lugar.distancia * (aspecto < 1 ? 0.8 : Math.max(1, 1.45 / aspecto))
+    if (aspecto < 1) return this.lugar.angosto?.distancia ?? this.lugar.distancia * 0.8
+    return this.lugar.distancia * Math.max(1, 1.45 / aspecto)
   }
 
   /** En planta, el lado largo del encuadre de la mina (norte a sur) va a lo largo de la pantalla. */
   private azimutGeneral() {
-    if (!this.planta) return this.lugar.azimut * RAD
+    if (!this.planta) return ((this.camara.aspect < 1 && this.lugar.angosto?.azimut) || this.lugar.azimut) * RAD
     return this.camara.aspect < 1 || this.lugar.conMar ? 0 : Math.PI / 2
   }
 
@@ -529,7 +590,8 @@ export class EscenaDistrito {
 
   /** Todo el distrito. */
   vistaGeneral(animar = true) {
-    const { centro, centroAngosto, conMar, altura } = this.lugar
+    const { centro, centroAngosto, conMar } = this.lugar
+    const altura = (this.camara.aspect < 1 && this.lugar.angosto?.altura) || this.lugar.altura
     const { x, z } = this.planta && !conMar ? { x: 0, z: 0 } : this.camara.aspect < 1 ? centroAngosto : centro
     this.solPedido = null
     this.volar(
@@ -747,6 +809,14 @@ export class EscenaDistrito {
     return false
   }
 
+  /** Dónde cae en la pantalla un punto de la escena, en píxeles desde la esquina del lienzo; null si no se ve. */
+  enPantalla(p: THREE.Vector3): { x: number; y: number } | null {
+    const { clientWidth: w, clientHeight: h } = this.lienzo
+    const v = p.clone().project(this.camara)
+    if (v.z >= 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || this.entreMedio(p, this.camara.position, 8)) return null
+    return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h }
+  }
+
   private avisar() {
     if (!this.oyentes.size) return
     const { clientWidth: w, clientHeight: h } = this.lienzo
@@ -769,11 +839,20 @@ export class EscenaDistrito {
 
   /** Los equipos andan solo si hay para qué: la escena a la vista, la cámara cerca y sin pedido de menos movimiento. */
   private andan() {
-    return !!this.instalaciones && !this.quietos && this.aLaVista && this.controles.getDistance() < DISTANCIA_CAMIONES
+    return !!this.instalaciones && !this.quietos && !this.enPausa && this.aLaVista && this.controles.getDistance() < DISTANCIA_CAMIONES
+  }
+
+  /** Detiene o echa a andar los equipos y los camiones. */
+  pausar(si: boolean) {
+    if (si === this.enPausa) return
+    this.enPausa = si
+    this.ensuciar()
   }
 
   pedir() {
     if (this.pendiente) return
+    clearTimeout(this.respiro)
+    this.respiro = 0
     this.pendiente = requestAnimationFrame((ahora) => {
       this.pendiente = 0
       this.cuadro(ahora)
@@ -787,8 +866,15 @@ export class EscenaDistrito {
     const andan = this.andan()
     const d = this.controles.getDistance()
     // si lo único que se mueve son los equipos, basta con unos 30 cuadros por segundo
-    if ((andan || gira) && !volando && !this.sucia && ahora - this.ultimo < 30) return this.pedir()
+    if ((andan || gira) && !volando && !this.sucia && ahora - this.ultimo < this.cadencia) return this.pedir()
     if (gira) this.girar(this.deriva * dt)
+    // los camiones hacen sombra solo mientras ella los sigue: si no, quedaría pintada en el suelo donde estuvieron
+    const sombraViva = !!this.instalaciones && d < DISTANCIA_SOMBRA && !volando && !this.sinSombra
+    if (sombraViva !== this.sombraViva) {
+      this.sombraViva = sombraViva
+      this.instalaciones?.camiones?.sombrear(sombraViva)
+      this.sol.shadow.needsUpdate = true
+    }
     if (andan && this.instalaciones) {
       this.medirRitmo(ahora - this.ultimo)
       // de lejos el reloj de los camiones corre más rápido, para que se note que andan; de cerca, casi como en la realidad
@@ -799,9 +885,13 @@ export class EscenaDistrito {
       this.instalaciones.vivir?.(this.relojEquipos)
       this.terreno.suelo.uniformes.tiempo.value = this.relojEquipos
       if (!volando && this.siguiendo >= 0) this.acompanar()
-      // de cerca, las sombras acompañan lo que se mueve
-      if (d < 420 && !volando) this.sol.shadow.needsUpdate = true
-    } else if (this.instalaciones && this.sucia) this.instalaciones.camiones?.mover(this.reloj, this.camara.position)
+      if (sombraViva) this.sol.shadow.needsUpdate = true
+    } else if (this.instalaciones && (this.sucia || volando || this.lugar.vivo)) {
+      this.instalaciones.camiones?.mover(this.reloj, this.camara.position)
+      // en pausa, la persona puede llevar el turno a otro minuto
+      if (sombraViva && this.lugar.vivo) this.sol.shadow.needsUpdate = true
+    }
+    if (this.siguiendo >= 0) this.alumbrarCamion()
     const moviendo = this.controles.update()
     this.sobreElSuelo()
     this.ajustarPlanos()
@@ -818,7 +908,9 @@ export class EscenaDistrito {
       this.llegada = null
       aviso()
     }
-    if (volando || moviendo || andan || gira || trabajo) this.pedir()
+    if (!(volando || moviendo || andan || gira || trabajo)) return
+    if (!this.descanso) this.pedir()
+    else if (!this.respiro) this.respiro = window.setTimeout(() => this.pedir(), this.descanso)
   }
 
   /** Lo que cambia con la distancia: los bancos de los rajos, los equipos detallados y las calzadas. Dice si sigue en eso. */
@@ -865,22 +957,39 @@ export class EscenaDistrito {
   /** Si el equipo no alcanza a dibujar unos 12 cuadros por segundo, todo se detiene: vale más que la página responda. */
   private medirRitmo(ms: number) {
     // un corte largo (otra pestaña, la primera carga) no cuenta
-    if (ms > 1500) return
-    this.lentos = ms > 85 ? this.lentos + 1 : Math.max(0, this.lentos - 1)
-    if (this.lentos >= 10) this.quietos = true
+    if (ms > 1500 && !this.lugar.vivo) return
+    this.lentos = ms - this.descanso > 85 ? this.lentos + 1 : Math.max(0, this.lentos - 1)
+    if (this.lentos < 10) return
+    if (this.sombraViva) {
+      this.sinSombra = true
+      this.lentos = 0
+      return
+    }
+    if (!this.lugar.vivo) {
+      this.quietos = true
+      return
+    }
+    // el turno no se detiene: se dibuja con menos detalle, y con un respiro entre cuadros
+    this.lentos = 0
+    const nitidez = this.render.getPixelRatio()
+    if (nitidez > 0.6) {
+      this.render.setPixelRatio(Math.max(0.5, nitidez * 0.7))
+      this.ajustar()
+    }
+    this.descanso = Math.min(500, (ms - this.descanso) * 0.6)
   }
 
   /** Si los equipos se habían detenido por lentos, se prueba de nuevo cuando la persona mueve algo: puede haber sido pasajero,
    * como una ventana tapada u otro programa ocupando la tarjeta de video. */
   private reintentar() {
-    if (!this.quietos || this.menosMovimiento || !this.intentos) return
+    if (!(this.quietos || this.sinSombra) || this.menosMovimiento || !this.intentos) return
     this.intentos--
     this.lentos = 0
-    this.quietos = false
+    this.quietos = this.sinSombra = false
   }
 
   /** Algo cambió: dibujar el próximo cuadro aunque los equipos no lo pidan. */
-  private ensuciar() {
+  ensuciar() {
     this.sucia = true
     this.pedir()
   }
@@ -889,6 +998,7 @@ export class EscenaDistrito {
     this.observador.disconnect()
     this.mirador.disconnect()
     cancelAnimationFrame(this.pendiente)
+    clearTimeout(this.respiro)
     this.controles.dispose()
     this.escena.traverse((o) => {
       const m = o as THREE.Mesh

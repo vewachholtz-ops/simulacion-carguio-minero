@@ -3,10 +3,9 @@
 // mina» (los números de una operación propia), el dimensionamiento de la flota y cómo funciona el modelo.
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ExternalLink, Monitor, Moon, Mountain, Sun, Truck } from 'lucide-react'
-import { aperturaInicial } from './lib/archivo'
 import { RECOMENDACION } from './lib/datos'
-import { EJEMPLO, esPorDefecto, flotasABarrer, useEscenario } from './lib/escenario'
-import { NB, numero, usdT } from './lib/formato'
+import { esPorDefecto, flotasABarrer, useEscenario } from './lib/escenario'
+import { NB, usdT } from './lib/formato'
 import { cambiarTema, type Tema, useTema } from './lib/tema'
 import { cn } from './lib/utiles'
 import { TURNOS_POR_FLOTA } from './modelo/experimento'
@@ -125,7 +124,14 @@ export function App() {
         {vista === 'distrito' && <Distrito />}
       </section>
 
-      <main hidden={vista === 'distrito'} className="mx-auto max-w-[90rem] px-4 sm:px-6">
+      {/* el turno también va a lo ancho; se arma recién al entrar al simulador */}
+      {entro && (
+        <section id="simular" aria-labelledby="turno-titulo" hidden={vista !== 'turno'}>
+          <Simulador visible={vista === 'turno'} />
+        </section>
+      )}
+
+      <main hidden={vista === 'distrito' || vista === 'turno'} className="mx-auto max-w-[90rem] px-4 sm:px-6">
         <section id="proceso" aria-labelledby="proceso-titulo" hidden={vista !== 'proceso'} className="pt-6 sm:pt-8">
           {vista === 'proceso' && <Proceso />}
         </section>
@@ -136,22 +142,6 @@ export function App() {
 
         {entro && (
           <>
-            <section id="simular" aria-labelledby="turno-titulo" hidden={vista !== 'turno'} className="pt-6 sm:pt-8">
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-                <div className="max-w-[68ch]">
-                  <h1 id="turno-titulo" className="ancha text-[1.6rem] leading-tight font-bold tracking-[-0.01em] sm:text-[1.9rem]">
-                    Un turno en el rajo
-                  </h1>
-                  <p className="mt-1 text-[14.5px] leading-relaxed text-tinta-suave">
-                    Palas que cargan, camiones que suben al chancador, colas y fallas, simulados minuto a minuto. Cambia la flota en el panel o usa los
-                    números de tu mina.
-                  </p>
-                </div>
-              </div>
-              <MinaEnPantalla />
-              <Simulador />
-            </section>
-
             <Seccion
               id="mina"
               oculta={vista !== 'mina'}
@@ -218,15 +208,11 @@ export function App() {
                     </p>
                   </div>
                   <div>
-                    <h3 className="mb-2 text-[15px] font-semibold text-tinta">La maqueta</h3>
+                    <h3 className="mb-2 text-[15px] font-semibold text-tinta">Lo que se ve en «Un turno»</h3>
                     <p>
-                      La mina dibujada es una sola para cualquier escenario: un rajo de ocho bancos con su rampa, el chancador y su correa. Los camiones y las
-                      palas están donde los pone la simulación en cada minuto, y el acopio crece con las toneladas del turno. El acabado sigue el estilo de las
-                      figuras de{' '}
-                      <a href="https://github.com/wheresryan22/anatomy" target="_blank" rel="noreferrer" className="font-medium text-acento hover:underline">
-                        Anatomy
-                      </a>
-                      .
+                      Es el rajo Escondida Norte, con el mismo terreno y los mismos equipos del distrito 3D. Los camiones y las palas están donde los pone la
+                      simulación en cada minuto. El camino es uno solo para cualquier mina: con otra distancia o velocidad cambia cuánto se demoran, no por
+                      dónde van.
                     </p>
                   </div>
                   <div>
@@ -248,7 +234,7 @@ export function App() {
         )}
       </main>
 
-      <footer hidden={vista === 'distrito'} className="mx-auto mt-16 max-w-[90rem] px-4 sm:px-6">
+      <footer hidden={vista === 'distrito' || vista === 'turno'} className="mx-auto mt-16 max-w-[90rem] px-4 sm:px-6">
         <div className="flex flex-wrap gap-x-6 gap-y-2 border-t py-8 text-[13px] text-tinta-tenue">
           <p className="max-w-[70ch]">Hecho por Vicente Wachholtz Reyes con React, three.js y Observable Plot. Valores ilustrativos, no de una faena real.</p>
           <a href={REPO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-tinta">
@@ -304,31 +290,6 @@ function MinaActual() {
       <Mountain className="size-3.5 shrink-0 text-acento" aria-hidden />
       <span className="truncate font-medium">{e.nombre}</span>
     </a>
-  )
-}
-
-/** Qué mina se está mirando: la de ejemplo o una propia (escrita, abierta o recibida en un enlace). */
-function MinaEnPantalla() {
-  const e = useEscenario()
-  const ejemplo = esPorDefecto(e) && e.nombre === EJEMPLO.nombre
-  const apertura = aperturaInicial()
-  const p = e.parametros
-  return (
-    <div className="mb-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[13.5px]" role="status">
-      <span className="text-tinta-tenue">En pantalla:</span>
-      <span className="font-semibold">{e.nombre}</span>
-      <span className="text-tinta-tenue">
-        {p.camiones} camiones de {numero(p.capacidadT)}{NB}t, {p.palas} {p.palas === 1 ? 'pala' : 'palas'}
-        {apertura && 'nombre' in apertura && apertura.nombre === e.nombre ? ', abierta desde un enlace' : ''}
-      </span>
-      <a href="#mina" className="font-medium text-acento hover:underline">
-        {ejemplo ? 'Usar los números de tu mina' : 'Ver o cambiar sus datos'}
-      </a>
-      <a href="#flota" className="text-tinta-suave hover:text-tinta hover:underline">
-        ¿Cuántos camiones convienen?
-      </a>
-      {apertura && 'error' in apertura && <span className="basis-full text-falla">El enlace traía una mina que no se pudo abrir: {apertura.error}</span>}
-    </div>
   )
 }
 
